@@ -5,6 +5,7 @@ import {
 	SeriesMediaProps,
 	SeriesProps,
 } from "./media";
+import { yearLabel } from "@/utils/formattingUtils";
 
 export const DIFF_COLUMNS_MANGA: [
 	ColumnConfig<MangaProps>,
@@ -14,7 +15,8 @@ export const DIFF_COLUMNS_MANGA: [
 	{
 		label: "Published",
 		sortKey: "datePublished",
-		getValue: (m) => m.datePublished,
+		getValue: (m) => yearLabel(m.datePublished),
+		sortValue: (m) => m.datePublished,
 	},
 ];
 

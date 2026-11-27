@@ -380,10 +380,9 @@ export function BookDetails({
 		commitScoreNudge();
 		onClose();
 	};
-	// one layer per press -- the results panel, then the reload preview, then the modal
+	// one layer per press -- the reload preview, then the modal
 	const isTopLayer = useEscapeClose(() => {
-		if (multResultsOpen) setMultResultsOpen(false);
-		else if (isSelecting) reload.cancel();
+		if (isSelecting) reload.cancel();
 		else handleModalClose();
 	});
 

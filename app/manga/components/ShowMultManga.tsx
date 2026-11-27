@@ -2,6 +2,8 @@ import { MangaSearchResult } from "@/types/manga";
 import { X, Check } from "lucide-react";
 import Image from "next/image";
 import { isResizable } from "@/utils/image-loader";
+import { yearLabel } from "@/utils/formattingUtils";
+import { useEscapeClose } from "@/hooks/useEscapeClose";
 import { Loading } from "@/app/components/ui/Loading";
 import { ModalBackdrop, ModalPanel } from "@/app/components/ui/ModalMotion";
 
@@ -20,6 +22,7 @@ export function ShowMultManga({
 	onClickedManga,
 	isLoading,
 }: MultSearchProps) {
+	useEscapeClose(onClose);
 	return (
 		<ModalBackdrop className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 overflow-x-hidden">
 			<ModalPanel className="relative bg-[#121212] backdrop-blur-xl border border-zinc-800/50 rounded-2xl p-6 w-full max-w-2xl max-h-[80vh] flex flex-col shadow-xl">
@@ -66,9 +69,9 @@ export function ShowMultManga({
 											alt={entry.title || "Untitled"}
 											width={248}
 											height={372}
-											unoptimized={!isResizable(
-												entry.cover_url,
-											)}
+											unoptimized={
+												!isResizable(entry.cover_url)
+											}
 											className="w-full h-full object-cover rounded-sm"
 										/>
 									) : (
@@ -88,7 +91,8 @@ export function ShowMultManga({
 									</span>
 									<span className="text-xs text-gray-500 truncate max-w-135">
 										First published:{" "}
-										{entry.first_publish_year ?? "Unknown"}
+										{yearLabel(entry.first_publish_year) ??
+											"Unknown"}
 									</span>
 								</div>
 								{/* ALREADY IN LIBRARY */}

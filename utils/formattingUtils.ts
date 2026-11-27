@@ -40,6 +40,10 @@ export const airSeasonLabel = (startDate?: string | null) => {
 	return `${AIR_SEASONS[Math.floor((month - 1) / 3)]} ${year}`;
 };
 
+// negative years are BC
+export const yearLabel = (year?: number | null) =>
+	year == null ? null : year < 0 ? `${-year} BC` : year;
+
 // bootleg fix for games status -- FIX LATER
 const STATUS_LABELS: Partial<Record<MediaStatus, string>> = {
 	Playing: "Soon to Finish",

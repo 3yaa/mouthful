@@ -5,6 +5,7 @@ import {
 	SeriesMediaProps,
 	SeriesProps,
 } from "./media";
+import { yearLabel } from "@/utils/formattingUtils";
 
 export const DIFF_COLUMNS_BOOK: [
 	ColumnConfig<BookProps>,
@@ -14,7 +15,8 @@ export const DIFF_COLUMNS_BOOK: [
 	{
 		label: "Published",
 		sortKey: "datePublished",
-		getValue: (b) => b.datePublished,
+		getValue: (b) => yearLabel(b.datePublished),
+		sortValue: (b) => b.datePublished,
 	},
 ];
 

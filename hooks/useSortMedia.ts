@@ -58,9 +58,10 @@ export function useSortMedia<T extends BaseMediaProps>(
         const col = extraColumns.find((c) => c.sortKey === sortConfig.type);
         if (!col) break;
 
+        const valueOf = col.sortValue ?? col.getValue;
         sortedItems.sort((a, b) => {
-          const valA = col.getValue(a);
-          const valB = col.getValue(b);
+          const valA = valueOf(a);
+          const valB = valueOf(b);
 
           if (valA == null && valB == null) return 0;
           if (valA == null) return 1;

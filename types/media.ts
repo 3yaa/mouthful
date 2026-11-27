@@ -28,6 +28,8 @@ export interface ColumnConfig<T> {
 	label: string;
 	sortKey: string;
 	getValue: (item: T) => string | number | null | undefined;
+	// when the shown value does not sort ("472 BC")
+	sortValue?: (item: T) => string | number | null | undefined;
 }
 
 export interface SeriesProps {

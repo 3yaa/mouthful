@@ -439,8 +439,7 @@ export function MangaDetails({
 		onClose();
 	};
 	const isTopLayer = useEscapeClose(() => {
-		if (multResultsOpen) setMultResultsOpen(false);
-		else if (isSelecting) reload.cancel();
+		if (isSelecting) reload.cancel();
 		else handleModalClose();
 	});
 
