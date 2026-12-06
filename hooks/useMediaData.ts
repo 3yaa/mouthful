@@ -294,6 +294,7 @@ export function useMediaData<
 		"status",
 		"note",
 		"dateCompleted",
+		"repeatCount",
 		"indirectUpdate",
 		...(extraFieldsToUpdate ?? []),
 	];

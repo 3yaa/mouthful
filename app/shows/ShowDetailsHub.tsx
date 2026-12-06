@@ -139,6 +139,7 @@ export type ShowAction =
 	| { type: "setInitialTier"; payload: Tier }
 	| { type: "changeNote"; payload: string }
 	| { type: "saveNote" }
+	| { type: "setRepeats"; payload: number }
 	| { type: "changeSeason"; payload: "left" | "right" }
 	| { type: "changeEpisode"; payload: "left" | "right" }
 	| { type: "clickSeasonInput" }
@@ -599,6 +600,11 @@ export function ShowDetails({
 				break;
 			case "saveNote":
 				handleSaveNote();
+				break;
+			case "setRepeats":
+				// an add preview has no row to count on
+				if (!addShow)
+					onUpdate(show.id, { repeatCount: action.payload });
 				break;
 			// =========season/episode navigation=============
 			case "changeSeason":

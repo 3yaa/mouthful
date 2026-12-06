@@ -108,6 +108,7 @@ import {
 	ConfirmPrompt,
 	type ConfirmTone,
 } from "@/app/components/ui/ConfirmButton";
+import { RepeatMark } from "@/app/components/ui/RepeatMark";
 
 // action button thang
 const ACTION_STRIP =
@@ -961,7 +962,7 @@ export function DesktopDetails<T extends BaseMediaProps>({
 											canCyclePoster || posterOpens
 												? "hover:cursor-pointer"
 												: ""
-										} ${canCyclePoster ? "group/pick" : ""} ${posterOpens ? "hover:brightness-110" : ""}`}
+										} ${canCyclePoster ? "group/pick" : ""} ${posterOpens ? "[&:hover:not(:has([role=spinbutton]:hover))]:brightness-110" : ""}`}
 										data-ratings-toggle={
 											posterOpens === "openRatings" ||
 											undefined
@@ -1027,6 +1028,21 @@ export function DesktopDetails<T extends BaseMediaProps>({
 													className="absolute bottom-2.5 left-1/2 -translate-x-1/2 opacity-0 transition-opacity duration-150 group-hover/pick:opacity-100"
 												/>
 											</>
+										)}
+										{!isPicking && (
+											<RepeatMark
+												count={item.repeatCount ?? 0}
+												seed={item.id ?? 0}
+												mediaType={mediaType}
+												ink={artInk(coverColor)}
+												onChange={(next) =>
+													onAction({
+														type: "setRepeats",
+														payload: next,
+													})
+												}
+												className="[--mark-w:3.6rem] [--mark-frame:#141414]"
+											/>
 										)}
 									</div>
 									{/* inner vignette */}

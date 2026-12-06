@@ -67,6 +67,7 @@ export type MovieAction =
 	| { type: "setInitialTier"; payload: Tier }
 	| { type: "changeNote"; payload: string }
 	| { type: "saveNote" }
+	| { type: "setRepeats"; payload: number }
 	| { type: "seriesNav"; payload: "sequel" | "prequel" }
 	| { type: "clearSeriesMeta" }
 	| { type: "needYearField" }
@@ -395,6 +396,11 @@ export function MovieDetails({
 				break;
 			case "saveNote":
 				handleSaveNote();
+				break;
+			case "setRepeats":
+				// an add preview has no row to count on
+				if (!addMovie)
+					onUpdate(movie.id, { repeatCount: action.payload });
 				break;
 			case "clearSeriesMeta":
 				if (movie.series) onUpdate(movie.id, { series: null });

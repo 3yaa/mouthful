@@ -76,6 +76,7 @@ export interface BaseMediaProps {
 	lastUpdated: Date;
 	dateCompleted?: Date | null;
 	note?: string;
+	repeatCount?: number;
 	score: Score | null;
 	// the author and dateReleased and cover i need to fix sometimes T_T
 	imageUrl?: string;

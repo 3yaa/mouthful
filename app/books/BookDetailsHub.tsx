@@ -41,6 +41,7 @@ export type BookAction =
 	| { type: "setInitialTier"; payload: Tier }
 	| { type: "changeNote"; payload: string }
 	| { type: "saveNote" }
+	| { type: "setRepeats"; payload: number }
 	| { type: "seriesNav"; payload: "sequel" | "prequel" }
 	| { type: "changeCover"; payload: "next" | "prev" }
 	| { type: "clearSeriesMeta" }
@@ -201,6 +202,11 @@ export function BookDetails({
 				break;
 			case "saveNote":
 				handleSaveNote();
+				break;
+			case "setRepeats":
+				// an add preview has no row to count on
+				if (!addBook)
+					onUpdate(book.id, { repeatCount: action.payload });
 				break;
 			case "changeCover":
 				if (isSelecting) handleSelectCoverChange(action.payload);

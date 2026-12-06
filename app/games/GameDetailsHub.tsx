@@ -31,6 +31,7 @@ export type GameAction =
 	| { type: "setInitialTier"; payload: Tier }
 	| { type: "changeNote"; payload: string }
 	| { type: "saveNote" }
+	| { type: "setRepeats"; payload: number }
 	| { type: "dlcNav"; payload: "next" | "prev" }
 	| { type: "needYearField" }
 	| { type: "refresh" }
@@ -214,6 +215,11 @@ export function GameDetails({
 				break;
 			case "saveNote":
 				handleSaveNote();
+				break;
+			case "setRepeats":
+				// an add preview has no row to count on
+				if (!addGame)
+					onUpdate(game.id, { repeatCount: action.payload });
 				break;
 			case "changeBackdrop":
 				if (isSelecting) handleSelectBackdropChange(action.payload);

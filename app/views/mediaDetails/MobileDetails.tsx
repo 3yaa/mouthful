@@ -98,6 +98,8 @@ import {
 } from "@/app/manga/utils/chapterProgress";
 import { useScrollLock } from "@/hooks/useScrollLock";
 import { ConfirmPrompt } from "@/app/components/ui/ConfirmButton";
+import { RepeatMark } from "@/app/components/ui/RepeatMark";
+import { artInk } from "@/app/components/ui/BookBackdrop";
 
 //
 const MOBILE_ACTION_TONE = {
@@ -237,6 +239,8 @@ export function MobileDetails<T extends BaseMediaProps>({
 	const [isScorePickerOpen, setIsScorePickerOpen] = useState(false);
 	// swaps the hero over to the backdrop candidates while picking
 	const [showBackdrop, setShowBackdrop] = useState(false);
+	// no hover on touch, so a tap on the poster shows the repeat mark
+	const [markOpen, setMarkOpen] = useState(false);
 	// the control waiting on its confirmation sheet
 	const [pending, setPending] = useState<Control | null>(null);
 	const trailer = useTrailer(mediaType, item);
@@ -901,7 +905,9 @@ export function MobileDetails<T extends BaseMediaProps>({
 								? handleBackdropChange
 								: canCyclePoster
 									? handleCoverChange
-									: undefined
+									: isPicking
+										? undefined
+										: () => setMarkOpen((open) => !open)
 						}
 					>
 						{backdropSrc ? (
@@ -945,6 +951,22 @@ export function MobileDetails<T extends BaseMediaProps>({
 						)}
 						{/* BOTTOM FADE */}
 						<div className="absolute bottom-0 left-0 w-full h-20 bg-linear-to-t from-zinc-950 to-transparent pointer-events-none" />
+						{!isPicking && (
+							<RepeatMark
+								count={item.repeatCount ?? 0}
+								seed={item.id ?? 0}
+								mediaType={mediaType}
+								ink={artInk(coverColor)}
+								shown={markOpen}
+								onChange={(next) =>
+									onAction({
+										type: "setRepeats",
+										payload: next,
+									})
+								}
+								className="[--mark-w:4.4rem] [--mark-frame:var(--color-zinc-950)]"
+							/>
+						)}
 					</div>
 					<div className="px-4">
 						<div className="mt-4">

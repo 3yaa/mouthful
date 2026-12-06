@@ -54,6 +54,7 @@ export type MangaAction =
 	| { type: "setInitialTier"; payload: Tier }
 	| { type: "changeNote"; payload: string }
 	| { type: "saveNote" }
+	| { type: "setRepeats"; payload: number }
 	| { type: "changeChapter"; payload: "left" | "right" }
 	| { type: "clickChapterInput" }
 	| { type: "changeChapterInput"; payload: string }
@@ -203,6 +204,11 @@ export function MangaDetails({
 				break;
 			case "saveNote":
 				handleSaveNote();
+				break;
+			case "setRepeats":
+				// an add preview has no row to count on
+				if (!addManga)
+					onUpdate(manga.id, { repeatCount: action.payload });
 				break;
 			case "clearSeriesMeta":
 				if (manga.series) onUpdate(manga.id, { series: null });
