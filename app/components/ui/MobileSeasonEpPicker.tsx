@@ -1,6 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { slotSubtitle, titleCase } from "@/app/shows/utils/animeTitles";
-import { FIRST_SLOT, slotIndexAt } from "@/app/shows/utils/slotRef";
+import {
+	FIRST_SLOT,
+	slotIndexAt,
+	spacedParts,
+} from "@/app/shows/utils/slotRef";
 import { SlotIndex } from "@/types/show";
 
 const OPEN_ENDED_HEADROOM = 100;
@@ -113,7 +117,7 @@ export function MobileProgressPicker({
 			label: titleCase(
 				named ??
 					(number != null
-						? `Season ${number}`
+						? `Season ${spacedParts(String(number))}`
 						: (s.title ?? "Special")),
 			),
 		};

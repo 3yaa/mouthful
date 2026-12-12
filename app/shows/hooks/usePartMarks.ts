@@ -1,14 +1,21 @@
 "use client";
 import { useEffect, useState } from "react";
-import { ShowProps, SlotIndex } from "@/types/show";
+import { ShowProps, ShowSeasonProps } from "@/types/show";
 import { Score, Tier, TIER_PHI_THRESHOLD, getSeedMu } from "@/lib/tierConfig";
-import { markOf, PartPatch } from "@/app/shows/utils/animePartMarks";
 import {
+	markOf,
+	PartPatch,
+	withPartPatch,
+} from "@/app/shows/utils/animePartMarks";
+import {
+	canSetAside,
+	episodeCountOf,
 	isAnimeRow,
+	landingEpisode,
 	slotIndexAt,
 	slotName,
 	slotRefFor,
-	stepWatchIndex,
+	timelineOf,
 } from "@/app/shows/utils/slotRef";
 import { useScoreNudge } from "@/hooks/useScoreNudge";
 import type { useSlotCursor } from "./useSlotCursor";
@@ -114,26 +121,44 @@ export function usePartMarks({
 		write(anilistId, { note: text || null });
 	};
 
-	//
+	// a main node takes its sides with it
 	const setHidden = (anilistId: number, hidden: boolean) => {
 		if (!!markOf(show, anilistId)?.hidden === hidden) return;
+		if (
+			hidden &&
+			!canSetAside(
+				line,
+				line.find((slot) => slot.anilistId === anilistId),
+			)
+		)
+			return;
 		//
-		const isLeaving = (index: SlotIndex) =>
-			line[index]?.anilistId === anilistId;
-		// move the marker if on it
-		const step = (from: SlotIndex, dir: "left" | "right") =>
-			stepWatchIndex(line, from, dir);
-		if (hidden && isLeaving(realIndex)) {
-			const forward = step(realIndex, "right");
-			const to = forward !== -1 ? forward : step(realIndex, "left");
-			if (to !== -1)
+		const next = withPartPatch(show, anilistId, { hidden });
+		const nextLine = timelineOf(next);
+		const nextIndexOf = (slot?: ShowSeasonProps) =>
+			slot?.anilistId == null
+				? -1
+				: nextLine.findIndex((s) => s.anilistId === slot.anilistId);
+		const stays = (slot: ShowSeasonProps) => nextIndexOf(slot) !== -1;
+		// on to the next entry that stays, else back to the end of the one before
+		if (hidden && !stays(line[realIndex])) {
+			const ahead = line.slice(realIndex + 1).find(stays);
+			const behind = line.slice(0, realIndex).reverse().find(stays);
+			const to = ahead ?? behind;
+			if (to)
 				onUpdate(show.id, {
-					...slotRefFor(show, to),
-					curEpisode: 0,
+					...slotRefFor(next, slotIndexAt(nextIndexOf(to))),
+					curEpisode: ahead
+						? landingEpisode(show, ahead)
+						: episodeCountOf(behind),
 				});
 		}
-		// browsing one is no different: there is nothing left to browse
-		if (hidden && isLeaving(shownIndex)) cursor.clear();
+		// a browsed position shifts with the line, or ends with its entry
+		if (cursor.isBrowsing) {
+			const at = nextIndexOf(line[shownIndex]);
+			if (at === -1) cursor.clear();
+			else if (at !== shownIndex) cursor.browse(slotIndexAt(at));
+		}
 
 		if (addShow) {
 			onUpdate(show.id, {

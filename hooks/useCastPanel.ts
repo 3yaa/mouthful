@@ -1,13 +1,16 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import type { ActorWork, CastMember } from "@/utils/getActorInfo";
+import type { ActorWork, CastMember, CrewCredit } from "@/utils/getActorInfo";
 
 export type CastSort = "popularity" | "recent";
+// crew is movie only
+export type CastList = { cast: CastMember[]; crew?: CrewCredit[] };
 
 export function useCastPanel() {
 	const [isOpen, setIsOpen] = useState(false);
 	const [cast, setCast] = useState<CastMember[]>([]);
+	const [crew, setCrew] = useState<CrewCredit[]>([]);
 	const [castLoading, setCastLoading] = useState(false);
 	const [actor, setActor] = useState<CastMember | null>(null);
 	const [works, setWorks] = useState<ActorWork[]>([]);
@@ -15,12 +18,15 @@ export function useCastPanel() {
 	const [sort, setSort] = useState<CastSort>("popularity");
 
 	// cleared on the way in
-	const openCast = useCallback(async (load: () => Promise<CastMember[]>) => {
+	const openCast = useCallback(async (load: () => Promise<CastList>) => {
 		setActor(null);
 		setIsOpen(true);
 		setCastLoading(true);
+		setCrew([]);
 		try {
-			setCast(await load());
+			const found = await load();
+			setCast(found.cast);
+			setCrew(found.crew ?? []);
 		} catch {
 			setCast([]);
 		} finally {
@@ -48,11 +54,9 @@ export function useCastPanel() {
 	//
 	const openOnPerson = useCallback(
 		async (
-			load: () => Promise<{
-				cast: CastMember[];
-				member: CastMember | null;
-				works: ActorWork[];
-			}>,
+			load: () => Promise<
+				CastList & { member: CastMember | null; works: ActorWork[] }
+			>,
 		) => {
 			setIsOpen(true);
 			setActor(null);
@@ -61,6 +65,7 @@ export function useCastPanel() {
 			try {
 				const found = await load();
 				setCast(found.cast);
+				setCrew(found.crew ?? []);
 				setActor(found.member);
 				setWorks(found.works);
 			} catch {
@@ -89,6 +94,7 @@ export function useCastPanel() {
 	return {
 		isOpen,
 		cast,
+		crew,
 		castLoading,
 		actor,
 		works,

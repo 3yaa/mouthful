@@ -93,21 +93,21 @@ export function DiscoverFrame({
 						</div>
 					)}
 				</div>
+				<BadgeLink
+					href={home.href}
+					title={home.title}
+					className="absolute right-10 top-0 hidden lg:block"
+					onClick={() => flash(home.listing)}
+					heading="home"
+				/>
+				<SwapCharm
+					to={swap.to}
+					href={swap.href}
+					title={swap.title}
+					className="absolute left-10 top-0 hidden min-[100rem]:block"
+					onClick={() => flash()}
+				/>
 			</div>
-			<BadgeLink
-				href={home.href}
-				title={home.title}
-				className="absolute right-10 top-0 z-20 hidden lg:block"
-				onClick={() => flash(home.listing)}
-				heading="home"
-			/>
-			<SwapCharm
-				to={swap.to}
-				href={swap.href}
-				title={swap.title}
-				className="absolute left-10 top-0 z-20 hidden min-[100rem]:block"
-				onClick={() => flash()}
-			/>
 			{/* CONTENT */}
 			<div className={`${WIDTH} relative mx-auto px-4 sm:px-6 pb-8 pt-2`}>
 				{loading && (

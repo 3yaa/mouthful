@@ -57,14 +57,39 @@ const hiddenSetOf = (show: Pick<ShowProps, "parts">): ReadonlySet<number> => {
 	return out.size ? out : NONE;
 };
 
-// a continuation cannot be refused
-const isRefusable = (extra: Pick<AnimeSubNodeProps, "kind" | "isMainLine">) =>
-	extra.kind !== "film" || !extra.isMainLine;
+const isMainFilm = (extra: Pick<AnimeSubNodeProps, "kind" | "isMainLine">) =>
+	extra.kind === "film" && !!extra.isMainLine;
+
+const mainFilmIdsOf = (show: ChainShow): ReadonlySet<number> =>
+	new Set(
+		moviesOf(show)
+			.filter(isMainFilm)
+			.map((movie) => movie.anilistId),
+	);
+
+// mirrors positionsOf on the server
+function ownerOf(
+	extra: AnimeSubNodeProps,
+	mainFilms: ReadonlySet<number>,
+): number | null {
+	if (isMainFilm(extra)) return null;
+	if (extra.underMovie != null && mainFilms.has(extra.underMovie))
+		return extra.underMovie;
+	return extra.parentSlotAnilistId ?? null;
+}
 
 const isRefused = (
-	extra: Pick<AnimeSubNodeProps, "kind" | "isMainLine" | "anilistId">,
+	extra: AnimeSubNodeProps,
 	hidden: ReadonlySet<number>,
-) => isRefusable(extra) && hidden.has(extra.anilistId);
+	mainFilms: ReadonlySet<number>,
+) => {
+	if (hidden.has(extra.anilistId)) return true;
+	const owner = ownerOf(extra, mainFilms);
+	return owner != null && hidden.has(owner);
+};
+
+const isSlotRefused = (slot: ShowSeasonProps, hidden: ReadonlySet<number>) =>
+	slot.anilistId != null && hidden.has(slot.anilistId);
 
 // ─── sides
 
@@ -96,9 +121,9 @@ export const sideStoriesOf = (show: ChainShow): AnimeSideStoryProps[] =>
 export function orderMoviesOf(show: WatchShow): AnimeMovieProps[] {
 	const hidden = hiddenSetOf(show);
 	const movies = moviesOf(show);
-	return hidden.size
-		? movies.filter((movie) => !isRefused(movie, hidden))
-		: movies;
+	if (!hidden.size) return movies;
+	const mainFilms = mainFilmIdsOf(show);
+	return movies.filter((movie) => !isRefused(movie, hidden, mainFilms));
 }
 
 // where the rail draws them -- under the movie they shipped with
@@ -113,17 +138,6 @@ export function movieExtrasOf(
 		else out.set(extra.underMovie, [extra]);
 	}
 	return out;
-}
-
-// side movie is refused the same way
-export function hiddenExtrasOf(show: WatchShow): AnimeSubNodeProps[] {
-	const hidden = hiddenSetOf(show);
-	if (!hidden.size) return [];
-	const all = [
-		...sideStoriesOf(show),
-		...moviesOf(show),
-	] as AnimeSubNodeProps[];
-	return all.filter((extra) => isRefused(extra, hidden));
 }
 
 // ─── chain as ids
@@ -272,18 +286,21 @@ function inOrder(items: AnimeSubNodeProps[]): ShowSeasonProps[] {
 // watch order as one sequence -- derived on every read
 export function timelineOf(show: WatchShow): ShowSeasonProps[] {
 	const slots = show.seasons ?? [];
-	// a resual leaves
+	// a refusal leaves, and takes the sides it carries
 	const hidden = hiddenSetOf(show);
+	const mainFilms = hidden.size ? mainFilmIdsOf(show) : NONE;
 	const all = [
 		...sideStoriesOf(show),
 		...moviesOf(show),
 	] as AnimeSubNodeProps[];
-	// mainline movie keeps its place however it is marked
 	const sides = hidden.size
-		? all.filter((side) => !isRefused(side, hidden))
+		? all.filter((side) => !isRefused(side, hidden, mainFilms))
 		: all;
 	//
-	if (!sides.length) return slots;
+	if (!sides.length)
+		return hidden.size
+			? slots.filter((slot) => !isSlotRefused(slot, hidden))
+			: slots;
 
 	const after = new Map<number, AnimeSubNodeProps[]>();
 	// only a movie's own extra carries one
@@ -307,11 +324,57 @@ export function timelineOf(show: WatchShow): ShowSeasonProps[] {
 	slots.forEach((slot, at) => {
 		const leading = before.get(at);
 		if (leading) out.push(...inOrder(leading));
-		out.push(slot);
+		// a main film under a refused season keeps its place
+		if (!isSlotRefused(slot, hidden)) out.push(slot);
 		const hanging = after.get(at);
 		if (hanging) out.push(...inOrder(hanging));
 	});
 	return out.concat(inOrder(loose));
+}
+
+export type SetAsideEntry = {
+	slot: ShowSeasonProps;
+	// off with it, back with it -- not refused on their own
+	carried: ShowSeasonProps[];
+};
+
+// off the watch order, still on the chain -- in chain order
+export function setAsideOf(show: WatchShow): SetAsideEntry[] {
+	const hidden = hiddenSetOf(show);
+	if (!hidden.size) return [];
+	const whole = timelineOf({ seasons: show.seasons, parts: null });
+	const mainFilms = mainFilmIdsOf(show);
+	const extras = new Map(
+		[...sideStoriesOf(show), ...moviesOf(show)].map(
+			(extra) => [extra.anilistId, extra] as const,
+		),
+	);
+	const ownerOfSlot = (slot: ShowSeasonProps) => {
+		const extra = slot.anilistId != null && extras.get(slot.anilistId);
+		return extra ? ownerOf(extra, mainFilms) : null;
+	};
+	return whole
+		.filter((slot) => isSlotRefused(slot, hidden))
+		.map((slot) => ({
+			slot,
+			carried: whole.filter(
+				(side) =>
+					!isSlotRefused(side, hidden) &&
+					ownerOfSlot(side) === slot.anilistId,
+			),
+		}));
+}
+
+// the order always keeps one main node
+export function canSetAside(
+	line: ShowSeasonProps[],
+	slot?: ShowSeasonProps,
+): slot is ShowSeasonProps & { anilistId: number } {
+	if (slot?.anilistId == null) return false;
+	if (slot.isSide) return true;
+	return line.some(
+		(other) => !other.isSide && other.anilistId !== slot.anilistId,
+	);
 }
 
 // ─── slot and where it sit
@@ -518,6 +581,9 @@ export function progressLabel(
 	return `${badge} · E${curEpisode ?? "-"}/${episodeTotalLabel(slot)}`;
 }
 
+// "4-1&2" is one entry holding two parts
+export const spacedParts = (number: string) => number.replace("&", " & ");
+
 // the arc name wins where the source names one
 export function slotName(
 	show: Pick<ShowProps, "title" | "seasons" | "anilistId">,
@@ -533,7 +599,8 @@ export function slotName(
 
 	// server writes cour as "2-1" for the badge
 	const number = String(slot?.number ?? slot?.season_number ?? position + 1);
-	const [seasonNo, numberedPart] = number.split("-");
+	const [seasonNo, rawPart] = number.split("-");
+	const numberedPart = rawPart && spacedParts(rawPart);
 	if (!named)
 		return numberedPart
 			? `Season ${seasonNo} Part ${numberedPart}`

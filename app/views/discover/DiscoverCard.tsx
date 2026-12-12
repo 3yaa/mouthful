@@ -49,7 +49,7 @@ export function DiscoverCard({
 		<button
 			type="button"
 			onClick={onClick}
-			className="@container group relative w-full text-left cursor-pointer rounded-lg overflow-hidden bg-zinc-950 border border-zinc-800/50 shadow-md shadow-black/40 transition-[translate,box-shadow,border-color] duration-300 ease-out hover:-translate-y-0.5 hover:shadow-xl hover:shadow-black/60 hover:border-zinc-700/70 focus-visible:outline-2 focus-visible:outline-zinc-500"
+			className="@container group relative isolate w-full text-left cursor-pointer rounded-lg overflow-hidden bg-zinc-950 border border-zinc-800/50 shadow-md shadow-black/40 transition-[translate,box-shadow,border-color] duration-300 ease-out hover:-translate-y-0.5 hover:shadow-xl hover:shadow-black/60 hover:border-zinc-700/70 focus-visible:outline-2 focus-visible:outline-zinc-500"
 		>
 			{/* POSTER */}
 			<div className="relative aspect-2/3 bg-zinc-900 overflow-hidden">

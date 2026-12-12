@@ -11,6 +11,7 @@ import {
 	SlotIndex,
 } from "@/types/show";
 import {
+	canSetAside,
 	episodeCountOf,
 	episodeTotalLabel,
 	isMovieSlot,
@@ -247,7 +248,7 @@ export function SlotRow({
 	const linkedAbove = side && !!previous?.isSide;
 	//
 	const shownName = side ? `${name} \u00b7 ${kindOf(slot.format)}` : name;
-	const hideFromNode = side && slot.anilistId != null && !!onHide;
+	const hideFromNode = !!onHide && canSetAside(line, slot);
 	const node = (
 		<Bead
 			state={state}
@@ -387,6 +388,7 @@ export function MovieRow({
 }) {
 	const {
 		show,
+		line,
 		romaji,
 		hereColor,
 		railColor,
@@ -419,7 +421,8 @@ export function MovieRow({
 	const pick = () => {
 		if (index != null) onPickSlot(index);
 	};
-	const hideFromNode = !online && !!onHide;
+	const hideFromNode =
+		!!onHide && index != null && canSetAside(line, line[index]);
 	const pickFromNode = !hideFromNode && index != null;
 	const bead = (
 		<Bead

@@ -27,6 +27,7 @@ import { PickList, useReloadPreview } from "@/hooks/useReloadPreview";
 import {
 	ActorWork,
 	CastMember,
+	CrewRole,
 	fetchActorWorks,
 	fetchMovieCredits,
 } from "../../utils/getActorInfo";
@@ -547,7 +548,7 @@ export function MovieDetails({
 
 	const handleCast = () => {
 		setIsDirectorView(false);
-		return castPanel.openCast(async () => (await credits()).cast);
+		return castPanel.openCast(credits);
 	};
 
 	const handleDirectorClick = (name: string) => {
@@ -555,7 +556,7 @@ export function MovieDetails({
 		setClickedDirector(name);
 		setIsDirectorView(true);
 		return castPanel.openOnPerson(async () => {
-			const { cast, directors } = await credits();
+			const { cast, crew, directors } = await credits();
 			// match the name that was clicked -- a movie can have several
 			const wanted = name.toLowerCase().trim();
 			const member =
@@ -564,6 +565,7 @@ export function MovieDetails({
 				null;
 			return {
 				cast,
+				crew,
 				member,
 				works: member
 					? await fetchActorWorks(member.id, authFetch, "director")
@@ -572,10 +574,11 @@ export function MovieDetails({
 		});
 	};
 
-	const handleActorClick = (member: CastMember) => {
+	// actors without a role, crew by the job they did here
+	const handleActorClick = (member: CastMember, role?: CrewRole) => {
 		setIsDirectorView(false);
 		return castPanel.openWorks(member, () =>
-			fetchActorWorks(member.id, authFetch),
+			fetchActorWorks(member.id, authFetch, role),
 		);
 	};
 
@@ -737,6 +740,7 @@ export function MovieDetails({
 						key="cast"
 						mediaTitle={movie.title}
 						cast={castPanel.cast}
+						crew={castPanel.crew}
 						castLoading={castPanel.castLoading}
 						selectedActor={castPanel.actor}
 						sortedWorks={castPanel.sortedWorks}

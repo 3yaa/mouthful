@@ -26,6 +26,7 @@ import {
 } from "@/utils/artworkIndex";
 import {
 	activeCutsOf,
+	canSetAside,
 	isAnimeRow,
 	slotIndexAt,
 	slotRefFor,
@@ -909,7 +910,7 @@ export function ShowDetails({
 				Number(show.tmdbId),
 				authFetch,
 			);
-			return cast;
+			return { cast };
 		});
 	};
 
@@ -1191,7 +1192,7 @@ export function ShowDetails({
 	// set the browsed part aside from the card, the way its row in the order would
 	const handleHideSlot = () => {
 		const slot = slotLine[shownIndex];
-		if (!slot?.isSide || slot.anilistId == null) return;
+		if (!canSetAside(slotLine, slot)) return;
 		marks.setHidden(slot.anilistId, true);
 	};
 

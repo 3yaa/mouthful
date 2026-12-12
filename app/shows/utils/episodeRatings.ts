@@ -8,6 +8,7 @@ import {
 	slotBadge,
 	slotName,
 	franchiseRomajiOf,
+	spacedParts,
 	timelineOf,
 	slotIndexAt,
 } from "@/app/shows/utils/slotRef";
@@ -151,7 +152,9 @@ export function partitionRatings(
 	// by anilist id
 	extraScores: ExtraScores = {},
 ): { columns: RatingColumn[]; byPart: boolean } {
-	const parts = timelineOf(show);
+	// set-aside parts still aired
+	const parts = timelineOf({ seasons: show.seasons, parts: null });
+	const onOrder = new Set(timelineOf(show).map((part) => part.anilistId));
 	const ordered = ratings
 		// imdb's specials: season 0, and episode 0 inside a real season
 		.filter((r) => Number(r.season) > 0 && Number(r.episode) > 0)
@@ -235,6 +238,13 @@ export function partitionRatings(
 					: undefined;
 			// taken whatever the entry is
 			const claimed = take(count);
+			// done with the season once the next entry cannot fit in it
+			if (count) {
+				const next = nextShare(i);
+				if (next > 0 && next > seasonLeft()) closeSeason();
+			}
+			// set aside: its episodes are claimed, it just gets no column
+			if (!onOrder.has(part.anilistId)) return;
 			const scores = kind
 				? [extraScores[part.anilistId ?? -1] ?? null]
 				: claimed;
@@ -257,18 +267,19 @@ export function partitionRatings(
 						: kind === "side"
 							? (SOLO_BADGE[part.format ?? "OVA"] ?? "Side")
 							: slotBadge(parts, slotIndexAt(i)),
-				number: numbered != null ? String(numbered) : undefined,
+				number:
+					numbered != null
+						? spacedParts(String(numbered))
+						: undefined,
 				kind,
 				// slotName, not slotSubtitle -- it keeps the cour number
-				title: named || kind ? slotName(show, part, slotIndexAt(i)) : undefined,
+				title:
+					named || kind
+						? slotName(show, part, slotIndexAt(i))
+						: undefined,
 				scores,
 				average: mean(scores),
 			});
-			// done with the season once the next entry cannot fit in it
-			if (count) {
-				const next = nextShare(i);
-				if (next > 0 && next > seasonLeft()) closeSeason();
-			}
 		});
 		return { columns, byPart };
 	}

@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ShowProps } from "@/types/show";
 import {
+	canSetAside,
 	episodeCountOf,
 	episodeTotalLabel,
 	isOpenEnded,
@@ -111,7 +112,7 @@ export function EditProgress({
 	const movieRuntime = runtimeOf(curSlot);
 	//
 	const isAnime = isAnimeRow(item);
-	const canHide = isBrowsing && onSide && curSlot?.anilistId != null;
+	const canHide = isBrowsing && canSetAside(slotLine, curSlot);
 	const slotCount = mainCount(slotLine);
 	const slotOrdinal = mainOrdinalAt(slotLine, slotAt);
 	//

@@ -80,6 +80,7 @@ import {
 	franchiseEpisodes,
 } from "@/app/shows/utils/progressCalc";
 import {
+	canSetAside,
 	isAnimeRow,
 	isMovieSlot,
 	slotIndexOf,
@@ -335,9 +336,7 @@ export function MobileDetails<T extends BaseMediaProps>({
 	const slotCopyTitle = isAnimeShow
 		? (slotLine[slotAt]?.title ?? null)
 		: null;
-	// side content is the only thing the order lets you set aside
-	const canHideSlot =
-		!!slotLine[slotAt]?.isSide && slotLine[slotAt]?.anilistId != null;
+	const canHideSlot = canSetAside(slotLine, slotLine[slotAt]);
 
 	//
 	const stepFrom = (type: string) => (e: React.MouseEvent<HTMLElement>) => {

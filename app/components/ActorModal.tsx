@@ -6,9 +6,16 @@ import React, {
 	useRef,
 	useState,
 } from "react";
+import Image from "next/image";
 import { motion } from "framer-motion";
 import { ArrowLeft, Clapperboard, Loader2, Tv, X } from "lucide-react";
-import type { CastMember, ActorWork } from "../../utils/getActorInfo";
+import type {
+	CastMember,
+	ActorWork,
+	CrewCredit,
+	CrewRole,
+} from "../../utils/getActorInfo";
+import { CreditNames } from "@/app/views/mediaDetails/shared/CreditNames";
 import { Loading } from "@/app/components/ui/Loading";
 import { ModalBackdrop, ModalPanel } from "@/app/components/ui/ModalMotion";
 import { PosterCard } from "@/app/components/ui/PosterCard";
@@ -64,16 +71,94 @@ const WorkCard = memo(function WorkCard({
 	);
 });
 
+const CREW_LABEL: Record<CrewRole, string> = {
+	director: "Director",
+	cinematographer: "Cinematography",
+	composer: "Music",
+};
+
+function CrewStrip({
+	crew,
+	onPick,
+}: {
+	crew: CrewCredit[];
+	onPick: (member: CastMember, role: CrewRole) => void;
+}) {
+	return (
+		<div className="flex w-full lg:w-auto gap-2 sm:gap-6">
+			{crew.map(({ role, people }) => {
+				const [lead] = people;
+				return (
+					<div
+						key={role}
+						className="flex flex-1 sm:flex-none min-w-0 flex-col sm:flex-row items-center gap-1.5 sm:gap-2.5 text-center sm:text-left"
+					>
+						<button
+							type="button"
+							onClick={() => onPick(lead, role)}
+							title="See their works"
+							className="relative shrink-0 flex items-center justify-center size-9.5 sm:size-8.5 rounded-full overflow-hidden bg-zinc-800 shadow-md shadow-black/50 cursor-pointer hover:brightness-110 transition-[filter] duration-200"
+						>
+							{lead.profile_path ? (
+								<Image
+									src={lead.profile_path}
+									alt={lead.name}
+									fill
+									sizes="38px"
+									draggable={false}
+									className="object-cover object-[center_20%] select-none"
+								/>
+							) : (
+								<span className="text-zinc-400 text-[0.8125rem] font-semibold select-none">
+									{lead.name[0]}
+								</span>
+							)}
+						</button>
+						<div className="flex flex-col items-center sm:items-start min-w-0 max-w-full">
+							<span className="flex max-w-full text-zinc-200 text-[0.75rem] sm:text-[0.8125rem] font-semibold leading-tight">
+								<CreditNames
+									names={people.map((p) => p.name)}
+									limit={1}
+									width="max-w-28 sm:max-w-44"
+									label={
+										role === "director"
+											? "Directors"
+											: CREW_LABEL[role]
+									}
+									pickTitle="See their works"
+									onPick={(name) =>
+										onPick(
+											people.find(
+												(p) => p.name === name,
+											) ?? lead,
+											role,
+										)
+									}
+								/>
+							</span>
+							<span className="mt-0.75 text-[0.5625rem] sm:text-[0.625rem] uppercase tracking-widest sm:tracking-[0.14em] text-zinc-400/60 font-semibold whitespace-nowrap select-none">
+								{CREW_LABEL[role]}
+							</span>
+						</div>
+					</div>
+				);
+			})}
+		</div>
+	);
+}
+
 type Props = {
 	mediaTitle: string;
 	cast: CastMember[];
+	// movies only
+	crew?: CrewCredit[];
 	castLoading: boolean;
 	selectedActor: CastMember | null;
 	sortedWorks: ActorWork[];
 	actorLoading: boolean;
 	movieSort: "popularity" | "recent";
 	onClose: () => void;
-	onActorClick: (member: CastMember) => void;
+	onActorClick: (member: CastMember, role?: CrewRole) => void;
 	onActorBack: () => void;
 	onMovieSortChange: (sort: "popularity" | "recent") => void;
 	onWorkClick?: (work: ActorWork) => void;
@@ -85,6 +170,7 @@ type Props = {
 export function ActorItemsModal({
 	mediaTitle,
 	cast,
+	crew = [],
 	castLoading,
 	selectedActor,
 	sortedWorks,
@@ -117,6 +203,9 @@ export function ActorItemsModal({
 	}, [selectedActor]);
 
 	useScrollLock();
+
+	const showCrew =
+		!selectedActor && !isPersonView && !castLoading && crew.length > 0;
 
 	const cols =
 		selectedActor || castLoading || isPersonView
@@ -201,7 +290,11 @@ export function ActorItemsModal({
 					{/* HEADER */}
 					<div
 						ref={headerRef}
-						className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3 sm:px-6 sm:py-4 border-b border-zinc-800/50 bg-linear-to-b from-zinc-900/50 to-transparent"
+						className={`shrink-0 flex flex-col justify-between px-4 py-3 sm:px-6 sm:py-4 border-b border-zinc-800/50 bg-linear-to-b from-zinc-900/50 to-transparent ${
+							showCrew
+								? "gap-3 lg:flex-row lg:items-center"
+								: "gap-2 sm:flex-row sm:items-center"
+						}`}
 					>
 						<div className="flex items-center gap-3 min-w-0">
 							<button
@@ -238,7 +331,12 @@ export function ActorItemsModal({
 								</h2>
 							</div>
 						</div>
-						<div className="flex items-center flex-wrap gap-2 shrink-0">
+						<div
+							className={`flex items-center flex-wrap gap-2 shrink-0 ${showCrew ? "w-full lg:w-auto" : ""}`}
+						>
+							{showCrew && (
+								<CrewStrip crew={crew} onPick={onActorClick} />
+							)}
 							{(selectedActor || isPersonView) && (
 								<div
 									className={`flex items-center gap-2 w-full sm:w-auto transition-opacity duration-200 ${

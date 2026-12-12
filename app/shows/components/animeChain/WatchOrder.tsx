@@ -12,12 +12,14 @@ import { ArrowUpRight, ChevronDown, Plus, X } from "lucide-react";
 import { ShowProps, ShowSeasonProps, SlotIndex } from "@/types/show";
 import {
 	franchiseRomajiOf,
+	isMovieSlot,
 	movieExtrasOf,
 	orderMoviesOf,
-	hiddenExtrasOf,
+	setAsideOf,
 	hereIsDone,
 	slotIndexAt,
 	slotIndexOf,
+	slotName,
 	sourceOf,
 	timelineOf,
 } from "@/app/shows/utils/slotRef";
@@ -29,6 +31,8 @@ import {
 	Bead,
 	HIGHLIGHT_SHAPE,
 	INK,
+	branchElbow,
+	branchLink,
 	type SlotState,
 	colorOf,
 	cursorBlade,
@@ -438,11 +442,120 @@ function SetAside({
 	const copiedTimer = useRef<number | undefined>(undefined);
 	useEffect(() => () => window.clearTimeout(copiedTimer.current), []);
 	const reduced = useReducedMotion();
-	// off the watch order, still on the chain -- side stories and side movies alike
-	const rows = hiddenExtrasOf(show).sort((a, z) =>
-		(a.startDate ?? "9999").localeCompare(z.startDate ?? "9999"),
-	);
-	if (!rows.length) return null;
+	const entries = setAsideOf(show);
+	if (!entries.length) return null;
+	const romaji = franchiseRomajiOf(show);
+
+	const labelOf = (slot: ShowSeasonProps) =>
+		slot.isSide || isMovieSlot(slot)
+			? rowName(slot.title, show.title, romaji)
+			: slotName(show, slot, slotIndexAt(0));
+
+	const sizeOf = (slot: ShowSeasonProps) => {
+		const year = slot.startDate?.slice(0, 4) ?? null;
+		// a movie with no runtime falls to its year
+		if (isMovieSlot(slot)) {
+			const runtime = runtimeOf({
+				episode_count: slot.episode_count || 1,
+				duration: slot.duration,
+			});
+			return runtime ? `${runtime} min` : year;
+		}
+		if (!slot.isSide)
+			return slot.episode_count === 1 && slot.duration
+				? `${slot.duration} min`
+				: slot.episode_count
+					? `${slot.episode_count} ep`
+					: year;
+		return slot.duration
+			? `${slot.duration} min`
+			: slot.episode_count
+				? `${slot.episode_count} ep`
+				: year;
+	};
+
+	const row = (slot: ShowSeasonProps, carry?: { first: boolean }) => {
+		const color = colorOf(slot.posterColor);
+		const restorable = !carry && slot.anilistId != null && !!onUnhide;
+		const label = labelOf(slot);
+		const size = sizeOf(slot);
+		const copy = () => {
+			navigator.clipboard?.writeText(label).catch(() => {});
+			setCopied(slot.anilistId ?? null);
+			window.clearTimeout(copiedTimer.current);
+			copiedTimer.current = window.setTimeout(
+				() => setCopied(null),
+				1400,
+			);
+		};
+		const disc = (
+			<Bead
+				state="ahead"
+				kind={
+					isMovieSlot(slot) ? "film" : slot.isSide ? "side" : "part"
+				}
+				format={slot.format}
+				danger={restorable}
+				className=""
+			/>
+		);
+		return (
+			<li
+				key={slot.anilistId}
+				className={`group/row relative flex items-center gap-2.5 py-1 ${carry ? "pl-4" : ""}`}
+			>
+				{carry ? (
+					carry.first ? (
+						branchElbow("left-[0.6875rem]", null)
+					) : (
+						branchLink("left-[1.6875rem]", null)
+					)
+				) : (
+					<span
+						aria-hidden
+						className={`pointer-events-none ${HIGHLIGHT_SHAPE} -left-1.5 bg-linear-to-r from-white/[0.028] via-white/[0.012] to-transparent`}
+					/>
+				)}
+				<span
+					aria-hidden
+					className={`pointer-events-none opacity-0 transition-opacity duration-300 group-hover/row:opacity-100 ${HIGHLIGHT_SHAPE} ${carry ? "left-2.5" : "-left-1.5"}`}
+					style={{ background: hoverFill(color) }}
+				/>
+				{restorable ? (
+					<button
+						type="button"
+						onClick={() => onUnhide?.(slot.anilistId!)}
+						title="Put it back on the watch order"
+						aria-label={`Put ${label} back on the watch order`}
+						className="group/restore relative shrink-0 rounded-full hover:cursor-pointer focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-red-400"
+					>
+						{disc}
+					</button>
+				) : (
+					<span className="relative shrink-0">{disc}</span>
+				)}
+				<div
+					role="button"
+					tabIndex={0}
+					title={`${label} -- click to copy the name`}
+					onClick={copy}
+					onKeyDown={onActivate(copy)}
+					className="relative flex min-w-0 flex-1 items-center gap-2.5 text-left hover:cursor-pointer"
+				>
+					<span
+						className={`min-w-0 flex-1 truncate text-[0.7rem] transition-colors group-hover/row:text-zinc-300 ${
+							carry ? "text-zinc-600" : "text-zinc-500"
+						}`}
+					>
+						{label}
+					</span>
+					<span className="flex h-6 shrink-0 items-center justify-end text-[0.58rem] tracking-wide text-zinc-600">
+						{copied === slot.anilistId ? "copied" : size}
+					</span>
+				</div>
+			</li>
+		);
+	};
 
 	return (
 		<div className="mt-1.5 border-t border-zinc-800/40 pt-1.5">
@@ -462,7 +575,7 @@ function SetAside({
 					Set aside
 				</span>
 				<span className="text-[0.6rem] tracking-wide text-zinc-600">
-					{rows.length}
+					{entries.length}
 				</span>
 				<ChevronDown
 					aria-hidden
@@ -493,104 +606,12 @@ function SetAside({
 						}}
 						className="-mx-2 overflow-hidden px-2"
 					>
-						{rows.map((node) => {
-							const color = colorOf(node.posterColor);
-							const restorable =
-								node.anilistId != null && !!onUnhide;
-							const movie = node.kind === "film";
-							const runtime = movie
-								? runtimeOf({
-										episode_count: node.episode_count || 1,
-										duration: node.duration,
-									})
-								: 0;
-							const year = node.startDate?.slice(0, 4) ?? null;
-							// a movie with no runtime falls to its year
-							const size = movie
-								? runtime
-									? `${runtime} min`
-									: year
-								: node.duration
-									? `${node.duration} min`
-									: node.episode_count
-										? `${node.episode_count} ep`
-										: year;
-							const label = rowName(
-								node.title,
-								show.title,
-								franchiseRomajiOf(show),
-							);
-							const copy = () => {
-								navigator.clipboard
-									?.writeText(label)
-									.catch(() => {});
-								setCopied(node.anilistId);
-								window.clearTimeout(copiedTimer.current);
-								copiedTimer.current = window.setTimeout(
-									() => setCopied(null),
-									1400,
-								);
-							};
-							const disc = (
-								<Bead
-									state="ahead"
-									kind={movie ? "film" : "side"}
-									format={node.format}
-									danger={restorable}
-									className=""
-								/>
-							);
-							return (
-								<li
-									key={node.anilistId}
-									className="group/row relative flex items-center gap-2.5 py-1"
-								>
-									<span
-										aria-hidden
-										className={`pointer-events-none ${HIGHLIGHT_SHAPE} -left-1.5 bg-linear-to-r from-white/[0.028] via-white/[0.012] to-transparent`}
-									/>
-									<span
-										aria-hidden
-										className={`pointer-events-none opacity-0 transition-opacity duration-300 group-hover/row:opacity-100 ${HIGHLIGHT_SHAPE} -left-1.5`}
-										style={{ background: hoverFill(color) }}
-									/>
-									{restorable ? (
-										<button
-											type="button"
-											onClick={() =>
-												onUnhide?.(node.anilistId)
-											}
-											title="Put it back on the watch order"
-											aria-label={`Put ${node.title ?? "this"} back on the watch order`}
-											className="group/restore relative shrink-0 rounded-full hover:cursor-pointer focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-red-400"
-										>
-											{disc}
-										</button>
-									) : (
-										<span className="relative shrink-0">
-											{disc}
-										</span>
-									)}
-									<div
-										role="button"
-										tabIndex={0}
-										title={`${label} -- click to copy the name`}
-										onClick={copy}
-										onKeyDown={onActivate(copy)}
-										className="relative flex min-w-0 flex-1 items-center gap-2.5 text-left hover:cursor-pointer"
-									>
-										<span className="min-w-0 flex-1 truncate text-[0.7rem] text-zinc-500 transition-colors group-hover/row:text-zinc-300">
-											{label}
-										</span>
-										<span className="flex h-6 shrink-0 items-center justify-end text-[0.58rem] tracking-wide text-zinc-600">
-											{copied === node.anilistId
-												? "copied"
-												: size}
-										</span>
-									</div>
-								</li>
-							);
-						})}
+						{entries.flatMap(({ slot, carried }) => [
+							row(slot),
+							...carried.map((side, at) =>
+								row(side, { first: at === 0 }),
+							),
+						])}
 					</motion.ul>
 				)}
 			</AnimatePresence>
