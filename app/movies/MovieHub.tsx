@@ -105,9 +105,14 @@ export default function MoviesHub() {
 			showId: number,
 			anilistId: number,
 			patch: Parameters<typeof withPartPatch>[2],
+			indirect?: boolean,
 		) =>
-			updateShowPart(showId, anilistId, patch, (item) =>
-				withPartPatch(item, anilistId, patch),
+			updateShowPart(
+				showId,
+				anilistId,
+				patch,
+				(item) => withPartPatch(item, anilistId, patch),
+				indirect,
 			),
 		[updateShowPart],
 	);

@@ -101,10 +101,19 @@ export default function ShowHub() {
 
 	// a row edit still queued was made first
 	const handleUpdatePart = useCallback(
-		(showId: number, anilistId: number, patch: PartPatch) => {
+		(
+			showId: number,
+			anilistId: number,
+			patch: PartPatch,
+			indirect?: boolean,
+		) => {
 			flushFor(showId);
-			return updatePart(showId, anilistId, patch, (item) =>
-				withPartPatch(item, anilistId, patch),
+			return updatePart(
+				showId,
+				anilistId,
+				patch,
+				(item) => withPartPatch(item, anilistId, patch),
+				indirect,
 			);
 		},
 		[updatePart, flushFor],

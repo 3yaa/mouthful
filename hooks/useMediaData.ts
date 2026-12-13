@@ -14,6 +14,7 @@ import {
 	subscribeList,
 } from "./mediaStore";
 import { reportFailure, supersedeFailures } from "./saveFailures";
+import { isActivity, sortRows } from "./recentActivity";
 
 const STALE_AFTER = 120_000;
 const NO_ROWS: never[] = [];
@@ -73,7 +74,13 @@ export interface MediaDataConfig<T> {
 }
 
 export function useMediaData<
-	T extends { id: number; status: string; title?: string },
+	T extends {
+		id: number;
+		status: string;
+		title?: string;
+		score?: unknown;
+		lastUpdated?: Date | string | null;
+	},
 >({
 	endpoint,
 	statusOrder,
@@ -147,23 +154,11 @@ export function useMediaData<
 				const resJson = await response.json();
 				const newItem: T = resJson.data;
 				// already saved
-				const op = beginOp<T>(endpoint, (prev) => {
-					if (prev.some((m) => m.id === newItem.id)) return prev;
-					// find the first index of status group
-					const firstIndexOfStatus = prev.findIndex(
-						(m) => m.status === newItem.status,
-					);
-					// if no status group
-					if (firstIndexOfStatus === -1) {
-						return [newItem, ...prev];
-					}
-					// insert at the beginning of status group
-					return [
-						...prev.slice(0, firstIndexOfStatus),
-						newItem,
-						...prev.slice(firstIndexOfStatus),
-					];
-				});
+				const op = beginOp<T>(endpoint, (prev) =>
+					prev.some((m) => m.id === newItem.id)
+						? prev
+						: sortRows([newItem, ...prev], statusOrder),
+				);
 				settleOp(endpoint, op);
 				return newItem;
 			} catch (e) {
@@ -171,7 +166,7 @@ export function useMediaData<
 				reportFailure(item.title ?? "it", undefined, "add");
 			}
 		},
-		[authFetch, endpoint, requiredFieldsToPost],
+		[authFetch, endpoint, requiredFieldsToPost, statusOrder],
 	);
 
 	// WRITE
@@ -182,7 +177,6 @@ export function useMediaData<
 			url,
 			body,
 			reconcile,
-			resort = false,
 			whileDoing,
 			keepalive = false,
 			staged,
@@ -195,8 +189,6 @@ export function useMediaData<
 			body: unknown;
 			// what to keep
 			reconcile?: (saved: T, current: T) => T;
-			// status change move row between grps in listing
-			resort?: boolean;
 			// error log
 			whileDoing: string;
 			// small bodies only (64KB cap)
@@ -208,14 +200,7 @@ export function useMediaData<
 				resend: (fields: string[]) => void;
 			};
 		}): Promise<T | undefined> {
-			const ordered = (rows: T[]) =>
-				resort
-					? [...rows].sort(
-							(a, b) =>
-								(statusOrder[a.status] ?? 999) -
-								(statusOrder[b.status] ?? 999),
-						)
-					: rows;
+			const ordered = (rows: T[]) => sortRows(rows, statusOrder);
 			const onRow = (fn: (item: T) => T) => (rows: T[]) =>
 				rows.map((item) => (item.id === itemId ? fn(item) : item));
 			// a row that's gone takes no writes
@@ -252,7 +237,12 @@ export function useMediaData<
 					endpoint,
 					op,
 					saved && reconcile
-						? onRow((item) => reconcile(saved, item))
+						? (rows) =>
+								ordered(
+									onRow((item) => reconcile(saved, item))(
+										rows,
+									),
+								)
 						: undefined,
 				);
 				if (retryAs) supersedeFailures(key, retryAs.fields);
@@ -279,7 +269,6 @@ export function useMediaData<
 						url,
 						body,
 						reconcile,
-						resort,
 						whileDoing,
 						keepalive,
 					});
@@ -298,8 +287,17 @@ export function useMediaData<
 		"indirectUpdate",
 		...(extraFieldsToUpdate ?? []),
 	];
-	const mergeOf = (updates: Partial<T>) => (item: T) =>
-		mergeUpdate ? mergeUpdate(item, updates) : { ...item, ...updates };
+	// an activity edit is stamped once
+	const mergeOf =
+		(updates: Partial<T>, at: Date | null = null) =>
+		(item: T): T => {
+			const next = mergeUpdate
+				? mergeUpdate(item, updates)
+				: { ...item, ...updates };
+			return at && isActivity(item, updates as Record<string, unknown>)
+				? { ...next, lastUpdated: at }
+				: next;
+		};
 
 	// UPDATE
 	const update = useCallback(
@@ -320,15 +318,13 @@ export function useMediaData<
 			//
 			await optimisticWrite({
 				itemId,
-				merge: mergeOf(updates),
+				merge: mergeOf(updates, indirectUpdate ? null : new Date()),
 				url: `/api/${endpoint}/${itemId}`,
 				body: { ...updates, indirectUpdate },
 				reconcile: reconcileUpdate
 					? (saved, current) =>
 							reconcileUpdate(saved, current, updates)
 					: undefined,
-				// row movies between status groups -- listing has to re-sort
-				resort: "status" in updates,
 				whileDoing: "Error updating",
 				// a card's edits are often sent as the page goes away
 				keepalive: true,
@@ -357,18 +353,14 @@ export function useMediaData<
 	// an edit shown in the list now and sent later by update(), or dropped by unstage()
 	const stage = useCallback(
 		(itemId: number, updates: Partial<T>, staged?: number) => {
-			const apply = (rows: T[]) => {
-				const next = rows.map((item) =>
-					item.id === itemId ? mergeOf(updates)(item) : item,
+			const at = new Date();
+			const apply = (rows: T[]) =>
+				sortRows(
+					rows.map((item) =>
+						item.id === itemId ? mergeOf(updates, at)(item) : item,
+					),
+					statusOrder,
 				);
-				return "status" in updates
-					? [...next].sort(
-							(a, b) =>
-								(statusOrder[a.status] ?? 999) -
-								(statusOrder[b.status] ?? 999),
-						)
-					: next;
-			};
 			if (staged === undefined) return beginOp<T>(endpoint, apply);
 			reviseOp<T>(endpoint, staged, apply);
 			return staged;
@@ -412,16 +404,22 @@ export function useMediaData<
 			patch: object,
 			// node
 			apply: (item: T) => T,
+			indirect = false,
 		) =>
 			optimisticWrite({
 				itemId,
 				merge: apply,
 				url: `/api/${endpoint}/${itemId}/parts/${partId}`,
-				body: patch,
-				// merge
+				body: indirect ? { ...patch, indirectUpdate: true } : patch,
+				// whether a part counts as activity is the server's call
 				reconcile: (saved, current) => {
 					const row = saved as unknown as Record<string, unknown>;
-					return { ...current, parts: row.parts, score: row.score };
+					return {
+						...current,
+						parts: row.parts,
+						score: row.score,
+						lastUpdated: row.lastUpdated,
+					};
 				},
 				whileDoing: "Error updating a part of",
 			}),

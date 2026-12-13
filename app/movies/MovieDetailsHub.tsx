@@ -113,6 +113,7 @@ interface MovieDetailsProps {
 		showId: number,
 		anilistId: number,
 		patch: { note?: string | null; hidden?: boolean },
+		indirect?: boolean,
 	) => void | Promise<unknown>;
 	onShowUpdate: (
 		showId: number,

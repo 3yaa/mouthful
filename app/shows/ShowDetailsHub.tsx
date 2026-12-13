@@ -220,6 +220,7 @@ export interface ShowDetailsProps {
 		showId: number,
 		anilistId: number,
 		patch: { score?: Score | null; note?: string | null; hidden?: boolean },
+		indirect?: boolean,
 	) => void | Promise<unknown>;
 	// seed a part's score and hand it to the battler
 	onPartBattle?: (battle: PartBattle) => void;
@@ -337,16 +338,23 @@ export function ShowDetails({
 			for (const [from, to] of moves) {
 				const mark = markOf(show, from);
 				if (!mark) continue;
-				await onUpdatePart?.(show.id, to, {
-					score: mark.score ?? null,
-					note: mark.note ?? null,
-					hidden: !!mark.hidden,
-				});
-				await onUpdatePart?.(show.id, from, {
-					score: null,
-					note: null,
-					hidden: false,
-				});
+				// carrying marks over is part of the reload, not activity
+				await onUpdatePart?.(
+					show.id,
+					to,
+					{
+						score: mark.score ?? null,
+						note: mark.note ?? null,
+						hidden: !!mark.hidden,
+					},
+					true,
+				);
+				await onUpdatePart?.(
+					show.id,
+					from,
+					{ score: null, note: null, hidden: false },
+					true,
+				);
 			}
 			// marks made in the preview, on parts only it has
 			for (const [anilistId, patch] of heldMarks)

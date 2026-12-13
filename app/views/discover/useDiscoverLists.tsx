@@ -151,9 +151,14 @@ export function useDiscoverLists() {
 		showId: number,
 		anilistId: number,
 		patch: PartPatch,
+		indirect?: boolean,
 	) =>
-		shows.updatePart(showId, anilistId, patch, (item) =>
-			withPartPatch(item, anilistId, patch),
+		shows.updatePart(
+			showId,
+			anilistId,
+			patch,
+			(item) => withPartPatch(item, anilistId, patch),
+			indirect,
 		);
 
 	const modals = (
