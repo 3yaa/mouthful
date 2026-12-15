@@ -218,7 +218,7 @@ const entryText = (latest: boolean) =>
 		latest ? "font-semibold text-zinc-100" : "font-medium text-zinc-300/85"
 	}`;
 
-// the score a finish or repeat ended its day on; ones from before scores were kept show a quiet dash
+// the score a repeat ended its day on, or the finish's from just before the first repeat; ones from before scores were kept show a quiet dash
 function ScoreOf({ mu, latest }: { mu: number | null; latest: boolean }) {
 	if (mu == null)
 		return <span className="text-sm font-medium text-zinc-600">–</span>;

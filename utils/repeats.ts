@@ -5,12 +5,9 @@ type Repeats = Pick<
 	BaseMediaProps,
 	"repeatCount" | "repeatDates" | "repeatScores"
 >;
-export type RepeatRow = Repeats &
-	Partial<
-		Pick<BaseMediaProps, "status" | "dateCompleted" | "finishScore">
-	> & {
-		score?: Score | null;
-	};
+export type RepeatRow = Repeats & {
+	score?: Score | null;
+};
 
 // what one more time through is called
 export const REPEATS_NAME: Record<string, string> = {
@@ -40,15 +37,17 @@ const muOf = (score?: Score | null) => score?.mu ?? null;
 export const repeatsTo = (
 	item: RepeatRow,
 	next: number,
-): Required<Repeats> & Pick<RepeatRow, "finishScore"> => {
+): Required<Repeats> & Pick<BaseMediaProps, "finishScore"> => {
 	const count = item.repeatCount ?? 0;
 	const dated = datedRepeatsOf(item);
 	const scores = repeatScoresOf(item);
-	// a title finished before finish scores were kept: until its first repeat, its score is still what that first time ended on
+	// until the first repeat the score is the first time's own
 	const finish =
-		!count && item.finishScore == null && item.status === "Completed"
+		!count && next > 0
 			? { finishScore: muOf(item.score) }
-			: {};
+			: count && !next
+				? { finishScore: null }
+				: {};
 	if (next > count)
 		return {
 			...finish,
@@ -64,6 +63,7 @@ export const repeatsTo = (
 		};
 	const left = Math.max(0, dated.length - (count - next));
 	return {
+		...finish,
 		repeatCount: next,
 		repeatDates: dated.slice(0, left),
 		repeatScores: scores.slice(0, left),
@@ -83,37 +83,22 @@ const dayOf = (at: Date | string) => {
 // so one logged just before 4am still gets time to be rated
 const MIN_FOLLOW_MS = 3 * 60 * 60 * 1000;
 
-// a score saved this soon after a finish or repeat was logged is also what that one ended on
+// a score saved this soon after a repeat was logged is also what that one ended on
 const stillOpen = (loggedAt: Date | string, now: Date) =>
 	dayOf(loggedAt) === dayOf(now) ||
 	now.getTime() - new Date(loggedAt).getTime() < MIN_FOLLOW_MS;
 
-// the finish and the latest repeat each settle on the score they hold when their day ends (4am, or 3 hours after logging if later)
+// the latest repeat settles on the score it holds when its day ends (4am, or 3 hours after logging if later)
 export const settleScores = <U extends Partial<RepeatRow>>(
 	row: RepeatRow,
 	updates: U,
 	now = new Date(),
 ): U => {
+	if (updates.score === undefined) return updates;
 	const next = { ...row, ...updates };
-	const settled: Partial<RepeatRow> = {};
-	// finishing takes the score as it stands; un-finishing drops it with the date
-	if (updates.dateCompleted !== undefined)
-		settled.finishScore = updates.dateCompleted ? muOf(next.score) : null;
-	if (updates.score !== undefined) {
-		if (
-			settled.finishScore === undefined &&
-			updates.finishScore === undefined &&
-			next.status === "Completed" &&
-			next.dateCompleted &&
-			stillOpen(next.dateCompleted, now)
-		)
-			settled.finishScore = muOf(updates.score);
-		const latest = latestRepeatOf(next);
-		if (latest && stillOpen(latest, now)) {
-			const scores = repeatScoresOf(next);
-			scores[scores.length - 1] = muOf(updates.score);
-			settled.repeatScores = scores;
-		}
-	}
-	return { ...updates, ...settled };
+	const latest = latestRepeatOf(next);
+	if (!latest || !stillOpen(latest, now)) return updates;
+	const scores = repeatScoresOf(next);
+	scores[scores.length - 1] = muOf(updates.score);
+	return { ...updates, repeatScores: scores };
 };

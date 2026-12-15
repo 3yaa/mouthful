@@ -319,7 +319,7 @@ export function useMediaData<
 				if (staged !== undefined) dropOp(endpoint, staged);
 				return;
 			}
-			// a finish or repeat logged today takes the new score too
+			// a repeat logged today takes the new score too
 			const row = ((listState(endpoint).rows ?? []) as T[]).find(
 				(i) => i.id === itemId,
 			);
