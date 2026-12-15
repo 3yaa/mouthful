@@ -15,6 +15,7 @@ import {
 } from "./mediaStore";
 import { reportFailure, supersedeFailures } from "./saveFailures";
 import { isActivity, sortRows } from "./recentActivity";
+import { RepeatRow, settleScores } from "@/utils/repeats";
 
 const STALE_AFTER = 120_000;
 const NO_ROWS: never[] = [];
@@ -284,6 +285,9 @@ export function useMediaData<
 		"note",
 		"dateCompleted",
 		"repeatCount",
+		"repeatDates",
+		"repeatScores",
+		"finishScore",
 		"indirectUpdate",
 		...(extraFieldsToUpdate ?? []),
 	];
@@ -315,26 +319,36 @@ export function useMediaData<
 				if (staged !== undefined) dropOp(endpoint, staged);
 				return;
 			}
-			//
+			// a finish or repeat logged today takes the new score too
+			const row = ((listState(endpoint).rows ?? []) as T[]).find(
+				(i) => i.id === itemId,
+			);
+			const sent = (
+				row
+					? settleScores(
+							row as unknown as RepeatRow,
+							updates as Partial<RepeatRow>,
+						)
+					: updates
+			) as Partial<T>;
 			await optimisticWrite({
 				itemId,
-				merge: mergeOf(updates, indirectUpdate ? null : new Date()),
+				merge: mergeOf(sent, indirectUpdate ? null : new Date()),
 				url: `/api/${endpoint}/${itemId}`,
-				body: { ...updates, indirectUpdate },
+				body: { ...sent, indirectUpdate },
 				reconcile: reconcileUpdate
-					? (saved, current) =>
-							reconcileUpdate(saved, current, updates)
+					? (saved, current) => reconcileUpdate(saved, current, sent)
 					: undefined,
 				whileDoing: "Error updating",
 				// a card's edits are often sent as the page goes away
 				keepalive: true,
 				staged,
 				retryAs: {
-					fields: Object.keys(updates),
+					fields: Object.keys(sent),
 					resend: (fields) =>
 						update(
 							itemId,
-							pickFields(updates, fields),
+							pickFields(sent, fields),
 							indirectUpdate,
 						),
 				},

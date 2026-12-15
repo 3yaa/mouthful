@@ -50,6 +50,7 @@ import { useCommitOnUnmount } from "@/hooks/useManageMedia";
 import { CardStack, useCardLayer } from "@/hooks/useCardStack";
 import { useSeriesJump } from "@/hooks/useSeriesJump";
 import { ownedMovieOf } from "@/utils/mediaMatch";
+import { repeatsTo } from "@/utils/repeats";
 // load actor modal dynamically
 const ActorItemsModal = dynamic(
 	() => import("../components/ActorModal").then((m) => m.ActorItemsModal),
@@ -402,7 +403,7 @@ export function MovieDetails({
 			case "setRepeats":
 				// an add preview has no row to count on
 				if (!addMovie)
-					onUpdate(movie.id, { repeatCount: action.payload });
+					onUpdate(movie.id, repeatsTo(movie, action.payload));
 				break;
 			case "clearSeriesMeta":
 				if (movie.series) onUpdate(movie.id, { series: null });

@@ -19,6 +19,8 @@ import {
 	splitCredits,
 } from "@/utils/formattingUtils";
 import { hasSeries, seriesTitleOf } from "@/utils/seriesRead";
+import { latestRepeatOf } from "@/utils/repeats";
+import { RepeatHistoryButton } from "./shared/RepeatHistory";
 import {
 	coverWave,
 	getStatusDetailWaveColor,
@@ -36,6 +38,7 @@ import {
 	ChevronUp,
 	ChevronDown,
 	RotateCcw,
+	IterationCcw,
 	RefreshCw,
 	Images,
 	BarChart2,
@@ -692,6 +695,7 @@ export function DesktopDetails<T extends BaseMediaProps>({
 		mediaType === "movie" ? genreLineOf(movieItem.genres) : "";
 	const chipBelow = isPicking && mediaType === "book";
 	const time = timeLine(timeSpentOf(mediaType, item));
+	const latestRepeat = latestRepeatOf(item);
 	const titleHint = [
 		genreLine && <span key="genres">{genreLine}</span>,
 		time && (
@@ -712,6 +716,23 @@ export function DesktopDetails<T extends BaseMediaProps>({
 		),
 		item.status === "Completed" && item.dateCompleted && (
 			<span key="finished">{formatDateMedium(item.dateCompleted)}</span>
+		),
+		latestRepeat && (
+			<RepeatHistoryButton
+				key="repeat"
+				item={item}
+				mediaType={mediaType}
+				color={coverColor}
+				art={imageBackdropUrl || coverSrc}
+				className="flex items-center gap-1.5 cursor-pointer transition-colors duration-200 hover:text-zinc-100 hover:underline hover:underline-offset-4"
+			>
+				<IterationCcw
+					aria-label="Latest repeat"
+					className="w-3.5 h-3.5 shrink-0 text-zinc-400/80"
+					strokeWidth={2}
+				/>
+				{formatDateMedium(latestRepeat)}
+			</RepeatHistoryButton>
 		),
 	].filter(Boolean);
 	// ---
@@ -992,7 +1013,7 @@ export function DesktopDetails<T extends BaseMediaProps>({
 													height={372}
 													sizes="(min-width: 2200px) 500px, 250px"
 													draggable={false}
-													className={`min-w-62 min-h-93 select-none ${mediaType === "game" ? "object-cover" : "object-cover"}`}
+													className="w-62 h-93 object-cover select-none"
 												/>
 											) : (
 												<div className="min-w-62 min-h-93 bg-linear-to-br from-zinc-700 to-zinc-800 border border-zinc-600/30"></div>
@@ -1003,9 +1024,7 @@ export function DesktopDetails<T extends BaseMediaProps>({
 												title={item.title}
 												coverUrls={coverUrls}
 												coverIndex={coverIndex}
-												className={
-													"min-w-62 min-h-93 object-cover select-none"
-												}
+												className="w-62 h-93 object-cover select-none"
 												height={372}
 												width={248}
 												sizes="(min-width: 2200px) 500px, 250px"
@@ -1148,13 +1167,13 @@ export function DesktopDetails<T extends BaseMediaProps>({
 											<div
 												className={`group/title pointer-events-auto relative flex flex-col items-center w-fit ${bookBoard ? "max-w-[76%]" : "max-w-[94%]"} mx-auto ${isPrint ? "-mb-1" : `${showLogoTitle ? "mb-0.5" : "-mb-1"}`}`}
 											>
-												{/* GENRES | TIME | FINISHED */}
+												{/* GENRES | TIME | FINISHED | REPEATED */}
 												{titleHint.length > 0 && (
 													<span
-														className={`pointer-events-none absolute left-1/2 z-10 flex -translate-x-1/2 items-center gap-2.5 whitespace-nowrap rounded-full bg-black/45 px-3.5 text-[0.8rem] font-semibold tracking-wide text-zinc-300/85 tabular-nums shadow-[0_2px_8px_rgba(0,0,0,0.45)] backdrop-blur-sm select-none opacity-0 transition-[opacity,translate] duration-200 group-hover/title:translate-y-0 group-hover/title:opacity-100 group-hover/title:delay-150 ${
+														className={`pointer-events-none absolute left-1/2 z-10 flex -translate-x-1/2 items-center gap-2.5 whitespace-nowrap rounded-full bg-black/45 px-3.5 text-[0.8rem] font-semibold tracking-wide text-zinc-300/85 tabular-nums shadow-[0_2px_8px_rgba(0,0,0,0.45)] backdrop-blur-sm select-none opacity-0 transition-[opacity,translate] duration-200 group-hover/title:pointer-events-auto group-hover/title:translate-y-0 group-hover/title:opacity-100 group-hover/title:delay-150 after:absolute after:inset-x-0 ${
 															chipBelow
-																? "top-full mt-7 py-1 -translate-y-1"
-																: "bottom-full mb-2 py-1.5 translate-y-1"
+																? "top-full mt-7 py-1 -translate-y-1 after:bottom-full after:h-7"
+																: "bottom-full mb-2 py-1.5 translate-y-1 after:top-full after:h-2"
 														}`}
 													>
 														{titleHint.map(

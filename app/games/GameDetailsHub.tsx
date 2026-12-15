@@ -21,6 +21,7 @@ import { PickList, useReloadPreview } from "@/hooks/useReloadPreview";
 import { mapIGDBDataToGame, mapIGDBDlcsDataToGame } from "./utils/gameMapping";
 import { buildCover } from "@/utils/extractCoverPalette";
 import { useCommitOnUnmount } from "@/hooks/useManageMedia";
+import { repeatsTo } from "@/utils/repeats";
 
 export type GameAction =
 	| { type: "closeModal" }
@@ -219,7 +220,7 @@ export function GameDetails({
 			case "setRepeats":
 				// an add preview has no row to count on
 				if (!addGame)
-					onUpdate(game.id, { repeatCount: action.payload });
+					onUpdate(game.id, repeatsTo(game, action.payload));
 				break;
 			case "changeBackdrop":
 				if (isSelecting) handleSelectBackdropChange(action.payload);

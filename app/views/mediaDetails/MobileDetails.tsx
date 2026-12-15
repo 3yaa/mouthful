@@ -36,6 +36,7 @@ import {
 	ListTree,
 	RefreshCw,
 	RotateCcw,
+	IterationCcw,
 	Unlink,
 	Trash2,
 	Check,
@@ -49,6 +50,8 @@ import type { LucideIcon } from "lucide-react";
 import { Loading } from "@/app/components/ui/Loading";
 import { formatDateShort, splitCredits } from "@/utils/formattingUtils";
 import { hasSeries, seriesTitleOf } from "@/utils/seriesRead";
+import { latestRepeatOf } from "@/utils/repeats";
+import { RepeatHistoryButton } from "./shared/RepeatHistory";
 import {
 	coverWave,
 	getStatusBg,
@@ -585,7 +588,8 @@ export function MobileDetails<T extends BaseMediaProps>({
 		/>
 	);
 
-	// COMPLETED DATE | RATING
+	// RATING | LATEST REPEAT | COMPLETED DATE
+	const latestRepeat = latestRepeatOf(item);
 	const trailingMeta =
 		externalRating != null ? (
 			<span className="flex items-center shrink-0 gap-1.5">
@@ -597,6 +601,21 @@ export function MobileDetails<T extends BaseMediaProps>({
 					{externalRating.toFixed(1)}
 				</span>
 			</span>
+		) : latestRepeat ? (
+			<RepeatHistoryButton
+				item={item}
+				mediaType={mediaType}
+				color={coverColor}
+				art={item.backdropUrl || coverSrc}
+				className="shrink-0 flex items-center gap-1.5 tabular-nums active:text-zinc-100"
+			>
+				<IterationCcw
+					aria-label="Latest repeat"
+					className="w-3.5 h-3.5 shrink-0 text-zinc-400/70"
+					strokeWidth={1.75}
+				/>
+				{formatDateShort(latestRepeat)}
+			</RepeatHistoryButton>
 		) : item.status === "Completed" && item.dateCompleted ? (
 			<span className="shrink-0 flex items-center gap-1.5 tabular-nums">
 				{isPrint && (
@@ -624,6 +643,9 @@ export function MobileDetails<T extends BaseMediaProps>({
 		if (isScorePickerOpen || isProgressPickerOpen || pending) return;
 		//
 		const target = e.target as HTMLElement;
+		const modal = modalRef.current;
+		// React bubbles touches out of portaled overlays too -- a swipe on the credit list must not drag the sheet
+		if (!modal?.contains(target)) return;
 		if (
 			target.closest("button") ||
 			target.closest("textarea") ||
@@ -631,9 +653,6 @@ export function MobileDetails<T extends BaseMediaProps>({
 		) {
 			return;
 		}
-
-		const modal = modalRef.current;
-		if (!modal) return;
 
 		if (modal.scrollTop < 3) {
 			startY.current = e.touches[0].clientY;

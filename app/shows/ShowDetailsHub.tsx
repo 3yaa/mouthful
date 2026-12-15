@@ -82,6 +82,7 @@ import type { StudioWork } from "./utils/studioCatalog";
 import { useCommitOnUnmount } from "@/hooks/useManageMedia";
 import { CardStack, useCardLayer } from "@/hooks/useCardStack";
 import { useSeriesJump } from "@/hooks/useSeriesJump";
+import { repeatsTo } from "@/utils/repeats";
 // load actor modal dynamically
 const ActorItemsModal = dynamic(
 	() => import("../components/ActorModal").then((m) => m.ActorItemsModal),
@@ -613,7 +614,7 @@ export function ShowDetails({
 			case "setRepeats":
 				// an add preview has no row to count on
 				if (!addShow)
-					onUpdate(show.id, { repeatCount: action.payload });
+					onUpdate(show.id, repeatsTo(show, action.payload));
 				break;
 			// =========season/episode navigation=============
 			case "changeSeason":

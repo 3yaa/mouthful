@@ -33,6 +33,7 @@ import { AnimatePresence } from "framer-motion";
 import { PAGE_COUNT, pageFor } from "@/app/components/ui/MangaBackdrop";
 import dynamic from "next/dynamic";
 import { useCommitOnUnmount } from "@/hooks/useManageMedia";
+import { repeatsTo } from "@/utils/repeats";
 // author work
 const AuthorCatalogModal = dynamic(
 	() =>
@@ -208,7 +209,7 @@ export function MangaDetails({
 			case "setRepeats":
 				// an add preview has no row to count on
 				if (!addManga)
-					onUpdate(manga.id, { repeatCount: action.payload });
+					onUpdate(manga.id, repeatsTo(manga, action.payload));
 				break;
 			case "clearSeriesMeta":
 				if (manga.series) onUpdate(manga.id, { series: null });

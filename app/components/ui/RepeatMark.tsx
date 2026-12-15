@@ -1,35 +1,38 @@
 "use client";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import {
+	animate,
+	cancelFrame,
+	frame,
+	motion,
+	useMotionValue,
+	useReducedMotion,
+} from "framer-motion";
 import { Check, X } from "lucide-react";
 import { useEscapeClose } from "@/hooks/useEscapeClose";
+import { REPEATS_NAME } from "@/utils/repeats";
 
-// what one more time through is called
-const VERB: Record<string, string> = {
-	movie: "Rewatches",
-	show: "Rewatches",
-	book: "Rereads",
-	manga: "Rereads",
-	game: "Replays",
-};
 const MAX_REPEATS = 999;
 
-// the loop's centre in a 60-unit box
 const C = 30;
-// where the tail starts -- it crosses the loop's start, so it paints in its own pass
+const ROOM = 20;
+const SPAN = 2 * C + 2 * ROOM;
+const TREMOR_FREQ = 0.1;
+const TREMOR = 0.65;
 const TAIL_FROM = 0.88;
-// share of the paint time each pass takes: loop, tail
 const PASSES = [0.84, 0.16];
 const PAINT_S = 0.55;
 const STRANDS = 11;
-// a touch held this long counts one fewer -- touch has no right click
 const HOLD_MS = 450;
-// the pointer has to settle in the band this long -- passing through it doesn't paint the mark
 const HOVER_MS = 250;
-// each time through turns the loop a fifth of the way round, so five make a full turn and its gap rests where the count says --
-// counter-clockwise, the way the brush drew it and the way a replay arrow points
 const TURN_DEG = -360 / 5;
-// where the notch leaves the poster's top edge, it curves out instead of meeting it square
 const FILLET = "0.45rem";
 
 type Pt = [number, number];
@@ -55,9 +58,54 @@ const line = (list: Pt[]) =>
 		.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(2)} ${y.toFixed(2)}`)
 		.join("");
 
+// a hand never draws a true line
+function tremor(seed: number) {
+	const rand = seeded(seed * 7919 + 13);
+	const perm = Array.from({ length: 256 }, (_, i) => i);
+	for (let i = 255; i > 0; i--) {
+		const j = Math.floor(rand() * (i + 1));
+		[perm[i], perm[j]] = [perm[j], perm[i]];
+	}
+	const angles = perm.map(() => rand() * 2 * Math.PI);
+	const gx = angles.map(Math.cos);
+	const gy = angles.map(Math.sin);
+	const dot = (ix: number, iy: number, dx: number, dy: number) => {
+		const g = (perm[ix & 255] + iy) & 255;
+		return gx[g] * dx + gy[g] * dy;
+	};
+	const ease = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+	const noise = (x: number, y: number) => {
+		const ix = Math.floor(x);
+		const iy = Math.floor(y);
+		const dx = x - ix;
+		const dy = y - iy;
+		const u = ease(dx);
+		const top =
+			dot(ix, iy, dx, dy) +
+			u * (dot(ix + 1, iy, dx - 1, dy) - dot(ix, iy, dx, dy));
+		const bottom =
+			dot(ix, iy + 1, dx, dy - 1) +
+			u *
+				(dot(ix + 1, iy + 1, dx - 1, dy - 1) -
+					dot(ix, iy + 1, dx, dy - 1));
+		return top + ease(dy) * (bottom - top);
+	};
+	const fractal = (x: number, y: number) =>
+		noise(x, y) + noise(2 * x, 2 * y) / 2;
+	return (x: number, y: number): Pt => {
+		const fx = x * TREMOR_FREQ;
+		const fy = y * TREMOR_FREQ;
+		return [
+			x - TREMOR * fractal(fx, fy),
+			y - TREMOR * fractal(fx + 37.1, fy + 17.3),
+		];
+	};
+}
+
 // one brush gesture round an open loop (u runs 0..1 along it)
 function gesture(seed: number) {
 	const rand = seeded(seed);
+	const shake = tremor(seed);
 	const r0 = 17.4 + rand() * 1.2;
 	const grow = 0.4 + rand() * 1.2;
 	const enter = -108 - rand() * 20;
@@ -132,19 +180,159 @@ function gesture(seed: number) {
 				return;
 			}
 			const off = across * p.w;
-			run.push([p.x + normals[i][0] * off, p.y + normals[i][1] * off]);
+			run.push(
+				shake(p.x + normals[i][0] * off, p.y + normals[i][1] * off),
+			);
 		});
 		flush();
 		return { runs, opacity: 0.8 + rand() * 0.2 };
 	});
 
-	const spine = samples.map((p) => [p.x, p.y] as Pt);
+	const spine = samples.map((p) => shake(p.x, p.y));
 	const tailAt = samples.findIndex((p) => p.u > TAIL_FROM);
 	return {
 		strands,
 		// the line each paint pass follows
-		passes: [line(spine.slice(0, tailAt + 1)), line(spine.slice(tailAt))],
+		passes: [spine.slice(0, tailAt + 1), spine.slice(tailAt)],
 	};
+}
+type Stroke = ReturnType<typeof gesture>;
+
+// the stroke as canvas paths, built on first paint -- Path2D only exists in the browser
+type Art = {
+	strands: { opacity: number; paths: Path2D[] }[];
+	passes: { path: Path2D; length: number }[];
+};
+const ARTS = new WeakMap<Stroke, Art>();
+function artOf(stroke: Stroke) {
+	let art = ARTS.get(stroke);
+	if (art) return art;
+	art = {
+		strands: stroke.strands.map((strand) => ({
+			opacity: strand.opacity,
+			paths: stroke.passes.map(
+				(_, pass) =>
+					new Path2D(
+						strand.runs
+							.filter((run) => run.pass === pass)
+							.map((run) => line(run.pts))
+							.join(""),
+					),
+			),
+		})),
+		passes: stroke.passes.map((pts) => ({
+			path: new Path2D(line(pts)),
+			length: pts.reduce(
+				(sum, [x, y], i) =>
+					i
+						? sum + Math.hypot(x - pts[i - 1][0], y - pts[i - 1][1])
+						: 0,
+				0,
+			),
+		})),
+	};
+	ARTS.set(stroke, art);
+	return art;
+}
+
+// the canvas over the loop's box, ROOM past it on every side
+const CANVAS_BOX = {
+	left: `${(-100 * ROOM) / (2 * C)}%`,
+	top: `${(-100 * ROOM) / (2 * C)}%`,
+	width: `${(100 * SPAN) / (2 * C)}%`,
+	height: `${(100 * SPAN) / (2 * C)}%`,
+};
+
+// willReadFrequently keeps a canvas in CPU memory, rasterised without the GPU
+const cpu = (canvas: HTMLCanvasElement) =>
+	canvas.getContext("2d", { willReadFrequently: true })!;
+
+// casts only the shadow: the source sits off the canvas and the shadow is thrown back onto it
+function shadowOf(
+	ctx: CanvasRenderingContext2D,
+	src: HTMLCanvasElement,
+	dy: number,
+	blur: number,
+	alpha: number,
+) {
+	const away = src.width * 2;
+	ctx.save();
+	ctx.shadowColor = `rgba(0,0,0,${alpha})`;
+	ctx.shadowBlur = blur;
+	ctx.shadowOffsetX = away;
+	ctx.shadowOffsetY = dy;
+	ctx.drawImage(src, -away, 0);
+	ctx.restore();
+}
+
+// one frame of the mark: each pass masked to how far it has painted, turned, then shadowed
+function paintBrush(
+	out: HTMLCanvasElement,
+	[mix, pass]: HTMLCanvasElement[],
+	art: Art,
+	ink: string,
+	turn: number,
+	paint: number,
+	// canvas pixels per CSS pixel
+	px: number,
+) {
+	const size = out.width;
+	for (const layer of [mix, pass])
+		if (layer.width !== size) layer.width = layer.height = size;
+	const o = cpu(out);
+	o.clearRect(0, 0, size, size);
+	if (paint <= 0) return;
+	const m = cpu(mix);
+	const p = cpu(pass);
+	m.clearRect(0, 0, size, size);
+
+	const k = size / SPAN;
+	const mid = (ROOM + C) * k;
+	const cos = Math.cos(rad(turn)) * k;
+	const sin = Math.sin(rad(turn)) * k;
+	let from = 0;
+	art.passes.forEach((track, i) => {
+		const done = Math.min(1, Math.max(0, (paint - from) / PASSES[i]));
+		from += PASSES[i];
+		if (done <= 0) return;
+		p.setTransform(1, 0, 0, 1, 0, 0);
+		p.clearRect(0, 0, size, size);
+		p.setTransform(
+			cos,
+			sin,
+			-sin,
+			cos,
+			mid - (cos - sin) * C,
+			mid - (sin + cos) * C,
+		);
+		p.strokeStyle = ink;
+		p.lineWidth = 1;
+		p.lineCap = "round";
+		p.lineJoin = "round";
+		for (const strand of art.strands) {
+			p.globalAlpha = strand.opacity;
+			p.stroke(strand.paths[i]);
+		}
+		p.globalAlpha = 1;
+		if (done < 1) {
+			// a wide round-capped stroke along the pass, dashed to what's been painted so far
+			p.globalCompositeOperation = "destination-in";
+			p.lineWidth = 9;
+			p.setLineDash([track.length * done, track.length]);
+			p.stroke(track.path);
+			p.setLineDash([]);
+			p.globalCompositeOperation = "source-over";
+		}
+		m.drawImage(pass, 0, 0);
+	});
+
+	// drop-shadow(0 1px 2px) then drop-shadow(0 2px 10px), chained like the CSS filter list
+	p.setTransform(1, 0, 0, 1, 0, 0);
+	p.clearRect(0, 0, size, size);
+	shadowOf(p, mix, 1 * px, 2 * px, 0.55);
+	p.drawImage(mix, 0, 0);
+	shadowOf(o, pass, 2 * px, 10 * px, 0.4);
+	o.drawImage(pass, 0, 0);
 }
 
 const DIGITS = [
@@ -202,9 +390,6 @@ export function RepeatMark({
 	onChange,
 	className = "",
 }: RepeatMarkProps) {
-	const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
-	const id = (name: string) => `mark-${uid}-${name}`;
-	const ref = (name: string) => `url(#${id(name)})`;
 	const reduce = useReducedMotion();
 	const stroke = useMemo(() => gesture(seed), [seed]);
 
@@ -274,32 +459,90 @@ export function RepeatMark({
 		setHovered(true);
 	};
 
-	const bristles = (pass: number) =>
-		stroke.strands.map((strand, s) => (
-			<g key={s} opacity={strand.opacity}>
-				{strand.runs
-					.filter((run) => run.pass === pass)
-					.map((run, i) => (
-						<path key={i} d={line(run.pts)} />
-					))}
-			</g>
-		));
-	const paintPath = (d: string, delay: number, duration: number) => (
-		<motion.path
-			key={paint}
-			d={d}
-			fill="none"
-			stroke="#fff"
-			strokeWidth={9}
-			strokeLinecap="round"
-			// a zero-length round cap still paints a dot, so a pass stays hidden until its turn
-			initial={reduce ? false : { pathLength: 0, opacity: 0 }}
-			animate={{ pathLength: 1, opacity: 1 }}
-			transition={{
-				pathLength: { duration, delay, ease: "linear" },
-				opacity: { duration: 0.01, delay },
-			}}
-		/>
+	// the brush is drawn on a CPU canvas: as SVG, the GPU compiled ~20 shaders for it on the first reveal and froze
+	const canvas = useRef<HTMLCanvasElement>(null);
+	const layers = useRef<HTMLCanvasElement[]>([]);
+	// how far the paint-on has got (0..1) and how far the loop has turned (degrees)
+	const painted = useMotionValue(0);
+	const turn = useMotionValue(count * TURN_DEG);
+	// canvas pixels per CSS pixel
+	const scale = useRef(0);
+	const inkColor = useRef({ ink: "", color: "" });
+	const draw = useCallback(() => {
+		const el = canvas.current;
+		if (!el?.width) return;
+		// the ink can be any CSS colour expression -- the canvas takes the resolved one
+		if (inkColor.current.ink !== ink)
+			inkColor.current = { ink, color: getComputedStyle(el).color };
+		if (!layers.current.length)
+			layers.current = [0, 1].map(() => document.createElement("canvas"));
+		paintBrush(
+			el,
+			layers.current,
+			artOf(stroke),
+			inkColor.current.color,
+			turn.get(),
+			painted.get(),
+			scale.current,
+		);
+	}, [ink, stroke, turn, painted]);
+	useEffect(() => {
+		const later = () => frame.render(draw);
+		const offs = [painted.on("change", later), turn.on("change", later)];
+		later();
+		return () => {
+			offs.forEach((off) => off());
+			cancelFrame(draw);
+		};
+	}, [draw, painted, turn]);
+	useEffect(() => {
+		const el = canvas.current;
+		if (!el) return;
+		const fit = new ResizeObserver(([entry]) => {
+			const css = entry.contentBoxSize[0].inlineSize;
+			const guess = Math.round(css * window.devicePixelRatio);
+			const exact = entry.devicePixelContentBoxSize?.[0].inlineSize;
+			// exact is snapped to the screen's pixels, but DevTools' DPR emulation reports CSS pixels there
+			const device =
+				exact && Math.abs(exact - guess) <= 1 ? exact : guess;
+			if (el.width !== device) el.width = el.height = device;
+			scale.current = css ? device / css : 0;
+			draw();
+		});
+		// Safari can't watch device pixels
+		try {
+			fit.observe(el, { box: "device-pixel-content-box" });
+		} catch {
+			fit.observe(el);
+		}
+		return () => fit.disconnect();
+	}, [draw]);
+	const drawNow = useRef(draw);
+	useLayoutEffect(() => {
+		drawNow.current = draw;
+	}, [draw]);
+	// painted on from nothing each time it appears -- cleared before the first frame, so the last one never flashes
+	useLayoutEffect(() => {
+		if (!visible) return;
+		painted.set(reduce ? 1 : 0);
+		drawNow.current();
+		if (reduce) return;
+		const run = animate(painted, 1, { duration: PAINT_S, ease: "linear" });
+		return () => run.stop();
+	}, [visible, reduce, painted]);
+	// one more time through turns it on a step; one fewer turns it back
+	useEffect(() => {
+		const to = count * TURN_DEG;
+		if (reduce) return turn.jump(to);
+		if (turn.get() !== to)
+			animate(turn, to, { type: "spring", stiffness: 170, damping: 15 });
+	}, [count, reduce, turn]);
+	useEffect(
+		() => () => {
+			painted.stop();
+			turn.stop();
+		},
+		[painted, turn],
 	);
 	const fade = {
 		initial: false,
@@ -312,7 +555,7 @@ export function RepeatMark({
 		<div
 			role="spinbutton"
 			tabIndex={0}
-			aria-label={VERB[mediaType] ?? "Repeats"}
+			aria-label={REPEATS_NAME[mediaType] ?? "Repeats"}
 			aria-valuenow={count}
 			aria-valuemin={0}
 			aria-valuemax={MAX_REPEATS}
@@ -427,91 +670,15 @@ export function RepeatMark({
 							asking ? "" : "group-active/zone:scale-[0.94]"
 						}`}
 					>
-						{/* one more time through turns it on a step; one fewer turns it back */}
-						<motion.div
-							initial={false}
-							animate={{ rotate: count * TURN_DEG }}
-							transition={
-								reduce
-									? { duration: 0 }
-									: {
-											type: "spring",
-											stiffness: 170,
-											damping: 15,
-										}
-							}
-							className="absolute inset-0"
-						>
-							<svg
-								viewBox="0 0 60 60"
-								className="block size-full overflow-visible filter-[drop-shadow(0_1px_2px_rgba(0,0,0,0.55))_drop-shadow(0_2px_10px_rgba(0,0,0,0.4))]"
-								aria-hidden
-							>
-								<defs>
-									{/* a hand never draws a true line */}
-									<filter
-										id={id("hand")}
-										x="-10%"
-										y="-10%"
-										width="120%"
-										height="120%"
-									>
-										<feTurbulence
-											type="fractalNoise"
-											baseFrequency="0.1"
-											numOctaves="2"
-											seed={Math.abs(seed) % 97}
-											result="drift"
-										/>
-										<feDisplacementMap
-											in="SourceGraphic"
-											in2="drift"
-											scale="1.3"
-											xChannelSelector="R"
-											yChannelSelector="G"
-										/>
-									</filter>
-									{stroke.passes.map((d, pass) => (
-										<mask
-											key={pass}
-											id={id(`pass${pass}`)}
-											maskUnits="userSpaceOnUse"
-											x="-6"
-											y="-6"
-											width="72"
-											height="72"
-										>
-											{paintPath(
-												d,
-												PAINT_S *
-													PASSES.slice(
-														0,
-														pass,
-													).reduce(
-														(a, b) => a + b,
-														0,
-													),
-												PAINT_S * PASSES[pass],
-											)}
-										</mask>
-									))}
-								</defs>
-								<g
-									filter={ref("hand")}
-									stroke="currentColor"
-									fill="none"
-									strokeWidth={1}
-									strokeLinecap="round"
-									strokeLinejoin="round"
-								>
-									{stroke.passes.map((_, pass) => (
-										<g key={pass} mask={ref(`pass${pass}`)}>
-											{bristles(pass)}
-										</g>
-									))}
-								</g>
-							</svg>
-						</motion.div>
+						{/* 0x0 until the first resize sizes it, so nothing draws into the default 300x150 bitmap */}
+						<canvas
+							ref={canvas}
+							width={0}
+							height={0}
+							aria-hidden
+							className="absolute"
+							style={CANVAS_BOX}
+						/>
 
 						<motion.span
 							key={`${step.n}-${paint}`}
@@ -546,13 +713,20 @@ export function RepeatMark({
 
 					{/* keyboard focus rings the loop, not the band */}
 					<div className="absolute inset-[12%] rounded-full outline-offset-2 outline-(--mark-ink)/50 group-focus-visible/zone:outline-1" />
-
 				</div>
 				{/* ASK -- one fewer waits on these */}
 				{(
 					[
-						["keep", "right-full mr-[calc(var(--mark-w)*0.1)] hover:text-red-300 focus-visible:text-red-300", "45%"],
-						["fewer", "left-full ml-[calc(var(--mark-w)*0.1)] hover:text-emerald-300 focus-visible:text-emerald-300", "-45%"],
+						[
+							"keep",
+							"right-full mr-[calc(var(--mark-w)*0.1)] hover:text-red-300 focus-visible:text-red-300",
+							"45%",
+						],
+						[
+							"fewer",
+							"left-full ml-[calc(var(--mark-w)*0.1)] hover:text-emerald-300 focus-visible:text-emerald-300",
+							"-45%",
+						],
 					] as const
 				).map(([answerIs, place, tuck], i) => (
 					<motion.button
@@ -576,7 +750,12 @@ export function RepeatMark({
 							reduce
 								? { duration: 0 }
 								: asking
-									? { type: "spring", stiffness: 560, damping: 30, delay: i * 0.04 }
+									? {
+											type: "spring",
+											stiffness: 560,
+											damping: 30,
+											delay: i * 0.04,
+										}
 									: { duration: 0.14 }
 						}
 						onClick={(e) => {
@@ -585,9 +764,15 @@ export function RepeatMark({
 						}}
 					>
 						{answerIs === "keep" ? (
-							<X className="size-[calc(var(--mark-w)*0.3)]" strokeWidth={2.25} />
+							<X
+								className="size-[calc(var(--mark-w)*0.3)]"
+								strokeWidth={2.25}
+							/>
 						) : (
-							<Check className="size-[calc(var(--mark-w)*0.3)]" strokeWidth={2.25} />
+							<Check
+								className="size-[calc(var(--mark-w)*0.3)]"
+								strokeWidth={2.25}
+							/>
 						)}
 					</motion.button>
 				))}

@@ -77,6 +77,12 @@ export interface BaseMediaProps {
 	dateCompleted?: Date | null;
 	note?: string;
 	repeatCount?: number;
+	// ISO stamps of the latest repeats, oldest first
+	repeatDates?: string[];
+	// rating mu each dated repeat ended its day on
+	repeatScores?: (number | null)[];
+	// rating mu the first time through ended its day on
+	finishScore?: number | null;
 	score: Score | null;
 	// the author and dateReleased and cover i need to fix sometimes T_T
 	imageUrl?: string;

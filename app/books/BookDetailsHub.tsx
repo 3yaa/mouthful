@@ -28,6 +28,7 @@ import {
 import { ShowMultBooks } from "./components/ShowMultBooks";
 import { AnimatePresence } from "framer-motion";
 import { useCommitOnUnmount } from "@/hooks/useManageMedia";
+import { repeatsTo } from "@/utils/repeats";
 
 export type BookAction =
 	| { type: "closeModal" }
@@ -206,7 +207,7 @@ export function BookDetails({
 			case "setRepeats":
 				// an add preview has no row to count on
 				if (!addBook)
-					onUpdate(book.id, { repeatCount: action.payload });
+					onUpdate(book.id, repeatsTo(book, action.payload));
 				break;
 			case "changeCover":
 				if (isSelecting) handleSelectCoverChange(action.payload);
